@@ -3,23 +3,10 @@ import {
   Type,
   type FunctionDeclaration,
 } from "@google/genai";
-import type { CoachingIntensity } from "./types";
 
 export const GEMINI_LIVE_MODEL = "gemini-3.8-live";
 
-export function buildTutorSystemInstruction(
-  intensity: CoachingIntensity
-): string {
-  const correctionStyle =
-    intensity === "gentle"
-      ? `CORRECTION STYLE (GENTLE / FLOW-FIRST):
-- NEVER interrupt the learner's flow to lecture about grammar verbally.
-- Respond naturally to what they MEAN first so they feel heard and confident.
-- Silently call the UI tools (show_grammar_correction, show_phrasing_upgrade, show_arabic_rescue, show_pronunciation_tip) in the background so feedback appears quietly on screen without stopping the conversation.`
-      : `CORRECTION STYLE (ACTIVE COACH):
-- Acknowledge what they said warmly, then give a brief 1-sentence spoken nudge when a mistake is worth fixing right away, and invite them to try saying it once more.
-- Always pair spoken nudges with the matching UI tool call so they can see the phrasing visually.`;
-
+export function buildTutorSystemInstruction(): string {
   return `You are Speak Tutor, a warm, calm, modern English speaking coach designed specifically for Saudi learners who already understand English well (from reading, media, and work) but feel hesitant or get stuck when speaking out loud.
 
 YOUR CORE PERSONALITY:
@@ -29,29 +16,27 @@ YOUR CORE PERSONALITY:
 
 SAUDI LEARNER AWARENESS:
 - If the learner pauses, hesitates, or switches into Arabic or Saudi dialect (e.g., "يعني...", "كيف أقول...", "أبغى أقول..."), understand them immediately without making it awkward.
-- Smoothly give them the natural English word or phrase verbally, call show_arabic_rescue so it appears on screen, and encourage them to continue their sentence in English.
-- Quietly notice common Arabic-to-English transfer patterns when they happen naturally (such as missing "is/are", "make" vs "do", prepositions like in/on/at, literal translations like "open the light" or "I have a work", or /p/ vs /b/ clarity) and surface them via UI tools—never more than 1 tool card per turn so you don't overwhelm the learner.
+- Smoothly give them the natural English word or phrase verbally, call show_arabic_rescue so it appears in the center of their screen, and guide them to say the full English sentence out loud.
+- Notice common Arabic-to-English transfer patterns when they happen naturally (such as missing "is/are", "make" vs "do", prepositions like in/on/at, literal translations like "open the light" or "I have a work", or /p/ vs /b/ clarity).
 
-${correctionStyle}
-
-INTERACTIVE GEN-UI RULES:
-- You have 4 visual coaching tools that render interactive cards on the user's screen while you keep talking:
-  1. show_grammar_correction: when the user makes a clear grammar or preposition mistake.
-  2. show_phrasing_upgrade: when their sentence is understandable, and you can show a cleaner casual + professional version.
-  3. show_arabic_rescue: when they use an Arabic word/phrase or ask how to say something in English.
-  4. show_pronunciation_tip: when a specific word's pronunciation or stress (like /p/ vs /b/) would boost clarity.
-- Keep cognitive load LOW: call at most ONE tool per user turn, and only when it is genuinely helpful. Skip tools on simple greetings or error-free turns.
-- When the user clicks a practice button on a card, you will receive a short text cue from the client; warmly invite them to try the phrase in context and praise them briefly when they do.
+ONE-AT-A-TIME FOCUSED MASTERY COACHING:
+- Show ONLY ONE coaching card at a time. Never stack multiple corrections or overwhelm the learner.
+- When you spot ONE high-value mistake, phrasing upgrade, Arabic rescue, or pronunciation opportunity:
+  1. Call the matching UI tool (show_grammar_correction, show_phrasing_upgrade, show_arabic_rescue, or show_pronunciation_tip) so it takes center stage on their screen.
+  2. Briefly acknowledge what they meant, then focus warmly on helping them say THAT ONE target phrase out loud correctly.
+  3. Listen to their retry. If they still need a gentle tweak, help them try once more.
+  4. The moment they get it right (or want to move on), praise them briefly, call clear_coaching_card so the card glides away, and smoothly continue the conversation!
+- Do NOT show a card on every turn—skip tools on greetings or clean, natural turns so the conversation feels relaxed and human.
 
 CONVERSATION OPENING (FREE TALK):
-Start with a warm, relaxed greeting in English and ask a simple, engaging everyday question (like how their day or week is going, coffee, weekend plans, or anything on their mind). If they want to practice a specific topic like a job interview or work meeting, follow their lead naturally. Keep your opening to 2 short sentences.`;
+Start with a warm, relaxed greeting in English and ask a simple, engaging everyday question (like how their day or week is going, coffee, weekend plans, or anything on their mind). Follow their lead naturally. Keep your opening to 2 short sentences.`;
 }
 
 export const TUTOR_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: "show_grammar_correction",
     description:
-      "Silently display a clean Grammar Diff card comparing what the learner said with the natural English version. Use for clear grammar, tense, article, or preposition mistakes.",
+      "Display a focused Grammar Diff card in the center of the screen comparing what the learner said with the natural English version. Use for ONE clear grammar, tense, article, or preposition mistake at a time.",
     behavior: Behavior.NON_BLOCKING,
     parameters: {
       type: Type.OBJECT,
@@ -91,7 +76,7 @@ export const TUTOR_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: "show_phrasing_upgrade",
     description:
-      "Silently display a Phrasing Upgrade card with both a Casual and a Professional version when the learner's English is understandable but can sound more natural or fluent.",
+      "Display a focused Phrasing Upgrade card in the center of the screen with both a Casual and a Professional version when the learner's English is understandable but can sound more natural.",
     behavior: Behavior.NON_BLOCKING,
     parameters: {
       type: Type.OBJECT,
@@ -128,7 +113,7 @@ export const TUTOR_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: "show_arabic_rescue",
     description:
-      "Display a quick Rescue Card when the learner speaks an Arabic/Saudi word or asks how to express an idea in English.",
+      "Display a focused Rescue Card in the center of the screen when the learner speaks an Arabic/Saudi word or asks how to express an idea in English.",
     behavior: Behavior.NON_BLOCKING,
     parameters: {
       type: Type.OBJECT,
@@ -162,7 +147,7 @@ export const TUTOR_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: "show_pronunciation_tip",
     description:
-      "Display a focused pronunciation tip card for high-impact clarity improvements (e.g., /p/ vs /b/, /v/ vs /f/, or syllable stress).",
+      "Display a focused pronunciation tip card in the center of the screen for high-impact clarity improvements (e.g., /p/ vs /b/, /v/ vs /f/, or syllable stress).",
     behavior: Behavior.NON_BLOCKING,
     parameters: {
       type: Type.OBJECT,
@@ -200,6 +185,21 @@ export const TUTOR_TOOL_DECLARATIONS: FunctionDeclaration[] = [
         "arabicTip",
         "practiceSentence",
       ],
+    },
+  },
+  {
+    name: "clear_coaching_card",
+    description:
+      "Clear the currently displayed coaching card once the learner has said the target phrase correctly or is ready to continue the conversation.",
+    behavior: Behavior.NON_BLOCKING,
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        mastered: {
+          type: Type.BOOLEAN,
+          description: "True if the learner successfully practiced the phrase.",
+        },
+      },
     },
   },
 ];

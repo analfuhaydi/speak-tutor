@@ -9,7 +9,6 @@ import {
   PhoneOff,
   Send,
 } from "lucide-react";
-import type { CoachingIntensity } from "@/lib/types";
 import { useLiveTutor } from "@/lib/use-live-tutor";
 import { GenUiCard } from "./GenUiCard";
 import { SessionSummary } from "./SessionSummary";
@@ -24,7 +23,6 @@ function formatClock(seconds: number): string {
 }
 
 export function SpeakTutorApp() {
-  const [intensity, setIntensity] = useState<CoachingIntensity>("gentle");
   const [showTextInput, setShowTextInput] = useState(false);
   const [draftText, setDraftText] = useState("");
 
@@ -32,6 +30,7 @@ export function SpeakTutorApp() {
 
   const isSessionActive =
     tutor.status === "connecting" || tutor.status === "live";
+  const hasCard = Boolean(tutor.activeCard);
 
   const handleTextSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -76,7 +75,7 @@ export function SpeakTutorApp() {
               </h1>
               <p className="hero-subtitle">
                 Just start talking. Switch to Arabic whenever you get stuck, and
-                let quiet grammar notes appear on the side.
+                we&apos;ll practice one improvement at a time.
               </p>
             </div>
 
@@ -102,180 +101,121 @@ export function SpeakTutorApp() {
                 id="btn-start-speaking"
                 type="button"
                 className="btn-primary btn-start"
-                onClick={() => void tutor.startLiveSession(intensity)}
+                onClick={() => void tutor.startLiveSession()}
               >
                 <Mic size={18} />
                 <span>Start speaking</span>
               </button>
-
-              <div
-                className="intensity-control"
-                role="radiogroup"
-                aria-label="Coaching style"
-              >
-                <span className="intensity-label">Corrections</span>
-                <div className="segmented">
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={intensity === "gentle"}
-                    className={intensity === "gentle" ? "is-active" : ""}
-                    onClick={() => setIntensity("gentle")}
-                  >
-                    Silent cards
-                  </button>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={intensity === "active"}
-                    className={intensity === "active" ? "is-active" : ""}
-                    onClick={() => setIntensity("active")}
-                  >
-                    Spoken + cards
-                  </button>
-                </div>
-              </div>
             </div>
           </section>
         )}
 
         {isSessionActive && (
-          <section className="live-layout" aria-label="Active speaking session">
-            <div className="voice-stage">
-              <div className="voice-center">
-                <VoiceRing
-                  userLevel={tutor.userLevel}
-                  tutorLevel={tutor.tutorLevel}
-                  tutorSpeaking={tutor.tutorSpeaking}
-                  muted={tutor.muted}
-                  connecting={tutor.status === "connecting"}
-                />
-
-                <div className="caption-box" aria-live="polite">
-                  {tutor.activeCaption ? (
-                    <>
-                      <span className="caption-speaker">
-                        {tutor.activeCaption.speaker === "tutor"
-                          ? "Tutor"
-                          : "You"}
-                      </span>
-                      <p className="caption-text">{tutor.activeCaption.text}</p>
-                    </>
-                  ) : (
-                    <p className="caption-placeholder">
-                      {tutor.status === "connecting"
-                        ? "Preparing your speaking space..."
-                        : "Speak naturally in English—or drop an Arabic word if you get stuck."}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="controls-dock-wrap">
-                {showTextInput && (
-                  <form className="quick-input-form" onSubmit={handleTextSubmit}>
-                    <input
-                      id="input-text-turn"
-                      type="text"
-                      value={draftText}
-                      onChange={(e) => setDraftText(e.target.value)}
-                      placeholder="Type in English or Arabic..."
-                      autoFocus
-                    />
-                    <button
-                      type="submit"
-                      className="icon-solid-btn"
-                      aria-label="Send message"
-                    >
-                      <Send size={15} />
-                    </button>
-                  </form>
-                )}
-
-                <div className="control-dock">
-                  <button
-                    id="btn-toggle-mute"
-                    type="button"
-                    className={`dock-btn ${tutor.muted ? "is-muted" : ""}`}
-                    onClick={tutor.toggleMute}
-                    aria-label={
-                      tutor.muted ? "Unmute microphone" : "Mute microphone"
-                    }
-                  >
-                    {tutor.muted ? <MicOff size={18} /> : <Mic size={18} />}
-                    <span>{tutor.muted ? "Muted" : "Mic"}</span>
-                  </button>
-
-                  <button
-                    id="btn-stuck-help"
-                    type="button"
-                    className="dock-btn"
-                    onClick={handleStuckHelp}
-                  >
-                    <HelpCircle size={18} />
-                    <span>Stuck</span>
-                  </button>
-
-                  <button
-                    id="btn-toggle-keyboard"
-                    type="button"
-                    className={`dock-btn ${showTextInput ? "is-active" : ""}`}
-                    onClick={() => setShowTextInput((prev) => !prev)}
-                    aria-label="Toggle text input"
-                  >
-                    <Keyboard size={18} />
-                    <span>Type</span>
-                  </button>
-
-                  <button
-                    id="btn-end-session"
-                    type="button"
-                    className="dock-btn dock-btn-end"
-                    onClick={tutor.endSession}
-                  >
-                    <PhoneOff size={17} />
-                    <span>End</span>
-                  </button>
-                </div>
-              </div>
+          <section
+            className={`live-stage ${hasCard ? "has-card" : ""}`}
+            aria-label="Active speaking session"
+          >
+            <div className="voice-anchor">
+              <VoiceRing
+                userLevel={tutor.userLevel}
+                tutorLevel={tutor.tutorLevel}
+                tutorSpeaking={tutor.tutorSpeaking}
+                muted={tutor.muted}
+                connecting={tutor.status === "connecting"}
+                compact={hasCard}
+              />
             </div>
 
-            <aside className="coach-rail" aria-label="Live coaching notes">
-              <div className="coach-rail-head">
-                <h2 className="coach-rail-title">Coaching notes</h2>
-                {tutor.cards.length > 0 && (
-                  <span className="coach-count">{tutor.cards.length}</span>
+            {hasCard && tutor.activeCard ? (
+              <div className="center-card-slot">
+                <GenUiCard
+                  card={tutor.activeCard}
+                  onPractice={tutor.practiceCard}
+                  onDismiss={() => tutor.dismissCard()}
+                />
+              </div>
+            ) : (
+              <div className="tutor-transcript" aria-live="polite">
+                {tutor.tutorCaption && (
+                  <p className="tutor-transcript-text">{tutor.tutorCaption}</p>
                 )}
               </div>
+            )}
 
-              {tutor.cards.length === 0 ? (
-                <div className="coach-empty">
-                  <p className="coach-empty-title">Quietly listening</p>
-                  <p className="coach-empty-body">
-                    Grammar fixes and natural phrasing will appear here without
-                    interrupting you.
-                  </p>
-                </div>
-              ) : (
-                <div className="coach-cards-stack">
-                  {tutor.cards.map((card) => (
-                    <GenUiCard
-                      key={card.id}
-                      card={card}
-                      onPractice={tutor.practiceCard}
-                      onDismiss={tutor.dismissCard}
-                    />
-                  ))}
-                </div>
+            <div className="controls-dock-wrap">
+              {showTextInput && (
+                <form className="quick-input-form" onSubmit={handleTextSubmit}>
+                  <input
+                    id="input-text-turn"
+                    type="text"
+                    value={draftText}
+                    onChange={(e) => setDraftText(e.target.value)}
+                    placeholder="Type in English or Arabic..."
+                    autoFocus
+                  />
+                  <button
+                    type="submit"
+                    className="icon-solid-btn"
+                    aria-label="Send message"
+                  >
+                    <Send size={15} />
+                  </button>
+                </form>
               )}
-            </aside>
+
+              <div className="control-dock">
+                <button
+                  id="btn-toggle-mute"
+                  type="button"
+                  className={`dock-btn ${tutor.muted ? "is-muted" : ""}`}
+                  onClick={tutor.toggleMute}
+                  aria-label={
+                    tutor.muted ? "Unmute microphone" : "Mute microphone"
+                  }
+                >
+                  {tutor.muted ? <MicOff size={18} /> : <Mic size={18} />}
+                  <span>{tutor.muted ? "Muted" : "Mic"}</span>
+                </button>
+
+                <button
+                  id="btn-stuck-help"
+                  type="button"
+                  className="dock-btn"
+                  onClick={handleStuckHelp}
+                >
+                  <HelpCircle size={18} />
+                  <span>Stuck</span>
+                </button>
+
+                <button
+                  id="btn-toggle-keyboard"
+                  type="button"
+                  className={`dock-btn ${showTextInput ? "is-active" : ""}`}
+                  onClick={() => setShowTextInput((prev) => !prev)}
+                  aria-label="Toggle text input"
+                >
+                  <Keyboard size={18} />
+                  <span>Type</span>
+                </button>
+
+                <button
+                  id="btn-end-session"
+                  type="button"
+                  className="dock-btn dock-btn-end"
+                  onClick={tutor.endSession}
+                >
+                  <PhoneOff size={17} />
+                  <span>End</span>
+                </button>
+              </div>
+            </div>
           </section>
         )}
 
         {tutor.status === "summary" && (
           <SessionSummary
             elapsedSeconds={tutor.elapsedSeconds}
-            cards={tutor.cards}
+            cards={tutor.savedCards}
             turnCount={
               tutor.transcript.filter((line) => line.speaker === "user").length
             }

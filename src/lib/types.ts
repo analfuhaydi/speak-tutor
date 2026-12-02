@@ -1,5 +1,3 @@
-export type CoachingIntensity = "gentle" | "active";
-
 export type SessionStatus =
   | "idle"
   | "connecting"

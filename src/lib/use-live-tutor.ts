@@ -9,12 +9,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PcmPlayer, PcmRecorder } from "./audio";
 import { GEMINI_LIVE_MODEL } from "./tutor-config";
-import type {
-  CoachingCard,
-  CoachingIntensity,
-  SessionStatus,
-  TranscriptLine,
-} from "./types";
+import type { CoachingCard, SessionStatus, TranscriptLine } from "./types";
 
 interface UseLiveTutorResult {
   status: SessionStatus;
@@ -26,15 +21,16 @@ interface UseLiveTutorResult {
   tutorSpeaking: boolean;
   elapsedSeconds: number;
   transcript: TranscriptLine[];
-  activeCaption: { speaker: "user" | "tutor"; text: string } | null;
-  cards: CoachingCard[];
-  startLiveSession: (intensity: CoachingIntensity) => Promise<void>;
+  tutorCaption: string;
+  activeCard: CoachingCard | null;
+  savedCards: CoachingCard[];
+  startLiveSession: () => Promise<void>;
   endSession: () => void;
   resetToIdle: () => void;
   toggleMute: () => void;
   sendTextTurn: (text: string) => void;
   practiceCard: (cardId: string, promptText: string) => void;
-  dismissCard: (cardId: string) => void;
+  dismissCard: () => void;
 }
 
 function makeId(prefix: string): string {
@@ -129,11 +125,9 @@ export function useLiveTutor(): UseLiveTutorResult {
   const [tutorSpeaking, setTutorSpeaking] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [transcript, setTranscript] = useState<TranscriptLine[]>([]);
-  const [activeCaption, setActiveCaption] = useState<{
-    speaker: "user" | "tutor";
-    text: string;
-  } | null>(null);
-  const [cards, setCards] = useState<CoachingCard[]>([]);
+  const [tutorCaption, setTutorCaption] = useState("");
+  const [activeCard, setActiveCard] = useState<CoachingCard | null>(null);
+  const [savedCards, setSavedCards] = useState<CoachingCard[]>([]);
 
   const sessionRef = useRef<Session | null>(null);
   const recorderRef = useRef<PcmRecorder | null>(null);
@@ -220,26 +214,19 @@ export function useLiveTutor(): UseLiveTutorResult {
         }
       }
 
-      // Live captions: user speech transcription
+      // Track user speech transcript for session history
       if (sc?.inputTranscription?.text) {
         inputBufferRef.current += sc.inputTranscription.text;
-        setActiveCaption({
-          speaker: "user",
-          text: inputBufferRef.current.trim(),
-        });
       }
 
-      // Live captions: tutor speech transcription
+      // Display live tutor transcript
       if (sc?.outputTranscription?.text) {
         if (inputBufferRef.current.trim()) {
           flushTranscriptLine("user", inputBufferRef.current);
           inputBufferRef.current = "";
         }
         outputBufferRef.current += sc.outputTranscription.text;
-        setActiveCaption({
-          speaker: "tutor",
-          text: outputBufferRef.current.trim(),
-        });
+        setTutorCaption(outputBufferRef.current.trim());
       }
 
       if (sc?.turnComplete) {
@@ -253,16 +240,28 @@ export function useLiveTutor(): UseLiveTutorResult {
         }
       }
 
-      // Non-blocking Gen-UI tool calls
+      // Non-blocking Gen-UI tool calls (one focused card at a time)
       if (message.toolCall?.functionCalls?.length) {
         const functionResponses = [];
         for (const fc of message.toolCall.functionCalls) {
+          if (fc.name === "clear_coaching_card") {
+            setActiveCard(null);
+            functionResponses.push({
+              id: fc.id,
+              name: fc.name,
+              response: { cleared: true },
+              scheduling: FunctionResponseScheduling.SILENT,
+            });
+            continue;
+          }
+
           const card = parseToolCallToCard(
             fc.name ?? "",
             (fc.args as Record<string, unknown>) ?? {}
           );
           if (card) {
-            setCards((prev) => [card, ...prev]);
+            setActiveCard(card);
+            setSavedCards((prev) => [card, ...prev]);
           }
           functionResponses.push({
             id: fc.id,
@@ -280,137 +279,134 @@ export function useLiveTutor(): UseLiveTutorResult {
     [flushTranscriptLine]
   );
 
-  const startLiveSession = useCallback(
-    async (intensity: CoachingIntensity) => {
-      cleanupMediaAndSocket();
-      setErrorMessage(null);
-      setNeedsApiKey(false);
-      setTranscript([]);
-      setCards([]);
-      setActiveCaption(null);
-      setElapsedSeconds(0);
-      inputBufferRef.current = "";
-      outputBufferRef.current = "";
-      setStatus("connecting");
+  const startLiveSession = useCallback(async () => {
+    cleanupMediaAndSocket();
+    setErrorMessage(null);
+    setNeedsApiKey(false);
+    setTranscript([]);
+    setActiveCard(null);
+    setSavedCards([]);
+    setTutorCaption("");
+    setElapsedSeconds(0);
+    inputBufferRef.current = "";
+    outputBufferRef.current = "";
+    setStatus("connecting");
 
-      try {
-        // 1. Request microphone permission BEFORE minting short-lived token
-        const recorder = new PcmRecorder();
-        await recorder.start((base64Pcm, level) => {
-          setUserLevel(level);
-          if (base64Pcm && sessionRef.current) {
-            sessionRef.current.sendRealtimeInput({
-              audio: {
-                data: base64Pcm,
-                mimeType: "audio/pcm;rate=16000",
-              },
-            });
-          }
-        });
-        recorderRef.current = recorder;
-
-        // 2. Mint single-use ephemeral token from Next.js server
-        const res = await fetch("/api/live-token", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ intensity }),
-        });
-
-        const data = (await res.json()) as {
-          configured?: boolean;
-          token?: string;
-          model?: string;
-          error?: string;
-        };
-
-        if (!res.ok || !data.token) {
-          recorder.stop();
-          recorderRef.current = null;
-          if (data.configured === false) {
-            setNeedsApiKey(true);
-            setStatus("idle");
-            return;
-          }
-          throw new Error(data.error || "Could not initialize live session.");
+    try {
+      // 1. Request microphone permission BEFORE minting short-lived token
+      const recorder = new PcmRecorder();
+      await recorder.start((base64Pcm, level) => {
+        setUserLevel(level);
+        if (base64Pcm && sessionRef.current) {
+          sessionRef.current.sendRealtimeInput({
+            audio: {
+              data: base64Pcm,
+              mimeType: "audio/pcm;rate=16000",
+            },
+          });
         }
+      });
+      recorderRef.current = recorder;
 
-        // 3. Prepare 24 kHz PCM player
-        const player = new PcmPlayer((level, speaking) => {
-          setTutorLevel(level);
-          setTutorSpeaking(speaking);
-        });
-        playerRef.current = player;
+      // 2. Mint single-use ephemeral token from Next.js server
+      const res = await fetch("/api/live-token", {
+        method: "POST",
+      });
 
-        // 4. Connect directly from browser to Gemini 3.8 Live using ephemeral token
-        const ai = new GoogleGenAI({
-          apiKey: data.token,
-          httpOptions: { apiVersion: "v1alpha" },
-        });
+      const data = (await res.json()) as {
+        configured?: boolean;
+        token?: string;
+        model?: string;
+        error?: string;
+      };
 
-        const session = await ai.live.connect({
-          model: data.model || GEMINI_LIVE_MODEL,
-          callbacks: {
-            onopen: () => {
-              setStatus("live");
-            },
-            onmessage: (msg) => {
-              handleServerMessage(msg);
-            },
-            onerror: (event) => {
-              console.error("Gemini Live socket error:", event);
-              setErrorMessage(
-                "Connection interrupted. You can restart anytime."
-              );
-              cleanupMediaAndSocket();
-              setStatus("error");
-            },
-            onclose: () => {
-              // Normal close handled by endSession; unexpected close transitions calmly
-              setStatus((prev) => (prev === "live" ? "summary" : prev));
-            },
-          },
-        });
-
-        sessionRef.current = session;
-
-        // Nudge the tutor to greet the learner first so they don't face awkward silence
-        session.sendClientContent({
-          turns: [
-            {
-              role: "user",
-              parts: [
-                {
-                  text: "Hi, I'm ready to start speaking. Please greet me briefly and start our conversation.",
-                },
-              ],
-            },
-          ],
-          turnComplete: true,
-        });
-      } catch (err) {
-        cleanupMediaAndSocket();
-        const message =
-          err instanceof DOMException && err.name === "NotAllowedError"
-            ? "Microphone access was blocked. Please allow mic access in your browser and try again."
-            : err instanceof Error
-              ? err.message
-              : "Something went wrong starting your session.";
-        setErrorMessage(message);
-        setStatus("error");
+      if (!res.ok || !data.token) {
+        recorder.stop();
+        recorderRef.current = null;
+        if (data.configured === false) {
+          setNeedsApiKey(true);
+          setStatus("idle");
+          return;
+        }
+        throw new Error(data.error || "Could not initialize live session.");
       }
-    },
-    [cleanupMediaAndSocket, handleServerMessage]
-  );
+
+      // 3. Prepare 24 kHz PCM player
+      const player = new PcmPlayer((level, speaking) => {
+        setTutorLevel(level);
+        setTutorSpeaking(speaking);
+      });
+      playerRef.current = player;
+
+      // 4. Connect directly from browser to Gemini 3.8 Live using ephemeral token
+      const ai = new GoogleGenAI({
+        apiKey: data.token,
+        httpOptions: { apiVersion: "v1alpha" },
+      });
+
+      const session = await ai.live.connect({
+        model: data.model || GEMINI_LIVE_MODEL,
+        callbacks: {
+          onopen: () => {
+            setStatus("live");
+          },
+          onmessage: (msg) => {
+            handleServerMessage(msg);
+          },
+          onerror: (event) => {
+            console.error("Gemini Live socket error:", event);
+            setErrorMessage(
+              "Connection interrupted. You can restart anytime."
+            );
+            cleanupMediaAndSocket();
+            setStatus("error");
+          },
+          onclose: () => {
+            setStatus((prev) => (prev === "live" ? "summary" : prev));
+          },
+        },
+      });
+
+      sessionRef.current = session;
+
+      // Nudge the tutor to greet the learner first so they don't face awkward silence
+      session.sendClientContent({
+        turns: [
+          {
+            role: "user",
+            parts: [
+              {
+                text: "Hi, I'm ready to start speaking. Please greet me briefly and start our conversation.",
+              },
+            ],
+          },
+        ],
+        turnComplete: true,
+      });
+    } catch (err) {
+      cleanupMediaAndSocket();
+      const message =
+        err instanceof DOMException && err.name === "NotAllowedError"
+          ? "Microphone access was blocked. Please allow mic access in your browser and try again."
+          : err instanceof Error
+            ? err.message
+            : "Something went wrong starting your session.";
+      setErrorMessage(message);
+      setStatus("error");
+    }
+  }, [cleanupMediaAndSocket, handleServerMessage]);
 
   const endSession = useCallback(() => {
     cleanupMediaAndSocket();
+    setActiveCard(null);
     setStatus("summary");
   }, [cleanupMediaAndSocket]);
 
   const resetToIdle = useCallback(() => {
     cleanupMediaAndSocket();
     setErrorMessage(null);
-    setActiveCaption(null);
+    setTutorCaption("");
+    setActiveCard(null);
     setStatus("idle");
   }, [cleanupMediaAndSocket]);
 
@@ -428,7 +424,6 @@ export function useLiveTutor(): UseLiveTutorResult {
       const cleaned = text.trim();
       if (!cleaned) return;
 
-      setActiveCaption({ speaker: "user", text: cleaned });
       flushTranscriptLine("user", cleaned);
 
       if (status === "live" && sessionRef.current) {
@@ -443,7 +438,10 @@ export function useLiveTutor(): UseLiveTutorResult {
 
   const practiceCard = useCallback(
     (cardId: string, promptText: string) => {
-      setCards((prev) =>
+      setActiveCard((prev) =>
+        prev && prev.id === cardId ? { ...prev, practiced: true } : prev
+      );
+      setSavedCards((prev) =>
         prev.map((c) => (c.id === cardId ? { ...c, practiced: true } : c))
       );
 
@@ -457,8 +455,8 @@ export function useLiveTutor(): UseLiveTutorResult {
     [status]
   );
 
-  const dismissCard = useCallback((cardId: string) => {
-    setCards((prev) => prev.filter((c) => c.id !== cardId));
+  const dismissCard = useCallback(() => {
+    setActiveCard(null);
   }, []);
 
   return {
@@ -471,8 +469,9 @@ export function useLiveTutor(): UseLiveTutorResult {
     tutorSpeaking,
     elapsedSeconds,
     transcript,
-    activeCaption,
-    cards,
+    tutorCaption,
+    activeCard,
+    savedCards,
     startLiveSession,
     endSession,
     resetToIdle,

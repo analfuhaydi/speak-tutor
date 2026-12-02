@@ -5,11 +5,8 @@ import {
   GEMINI_LIVE_MODEL,
   TUTOR_TOOL_DECLARATIONS,
 } from "@/lib/tutor-config";
-import type { CoachingIntensity } from "@/lib/types";
 
-const VALID_INTENSITIES = new Set<CoachingIntensity>(["gentle", "active"]);
-
-export async function POST(request: Request) {
+export async function POST() {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
 
   if (!apiKey) {
@@ -23,22 +20,6 @@ export async function POST(request: Request) {
         headers: { "Cache-Control": "no-store" },
       }
     );
-  }
-
-  let intensity: CoachingIntensity = "gentle";
-
-  try {
-    const body = (await request.json()) as {
-      intensity?: string;
-    };
-    if (
-      body.intensity &&
-      VALID_INTENSITIES.has(body.intensity as CoachingIntensity)
-    ) {
-      intensity = body.intensity as CoachingIntensity;
-    }
-  } catch {
-    // Use default if body is empty or malformed
   }
 
   try {
@@ -68,7 +49,7 @@ export async function POST(request: Request) {
               },
             },
             systemInstruction: {
-              parts: [{ text: buildTutorSystemInstruction(intensity) }],
+              parts: [{ text: buildTutorSystemInstruction() }],
             },
             tools: [
               {

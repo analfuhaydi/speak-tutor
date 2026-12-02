@@ -12,7 +12,6 @@ import { GEMINI_LIVE_MODEL } from "./tutor-config";
 import type {
   CoachingCard,
   CoachingIntensity,
-  ScenarioId,
   SessionStatus,
   TranscriptLine,
 } from "./types";
@@ -29,10 +28,7 @@ interface UseLiveTutorResult {
   transcript: TranscriptLine[];
   activeCaption: { speaker: "user" | "tutor"; text: string } | null;
   cards: CoachingCard[];
-  startLiveSession: (
-    scenario: ScenarioId,
-    intensity: CoachingIntensity
-  ) => Promise<void>;
+  startLiveSession: (intensity: CoachingIntensity) => Promise<void>;
   endSession: () => void;
   resetToIdle: () => void;
   toggleMute: () => void;
@@ -285,7 +281,7 @@ export function useLiveTutor(): UseLiveTutorResult {
   );
 
   const startLiveSession = useCallback(
-    async (scenario: ScenarioId, intensity: CoachingIntensity) => {
+    async (intensity: CoachingIntensity) => {
       cleanupMediaAndSocket();
       setErrorMessage(null);
       setNeedsApiKey(false);
@@ -317,7 +313,7 @@ export function useLiveTutor(): UseLiveTutorResult {
         const res = await fetch("/api/live-token", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ scenario, intensity }),
+          body: JSON.stringify({ intensity }),
         });
 
         const data = (await res.json()) as {

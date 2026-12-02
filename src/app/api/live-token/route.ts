@@ -5,14 +5,7 @@ import {
   GEMINI_LIVE_MODEL,
   TUTOR_TOOL_DECLARATIONS,
 } from "@/lib/tutor-config";
-import type { CoachingIntensity, ScenarioId } from "@/lib/types";
-
-const VALID_SCENARIOS = new Set<ScenarioId>([
-  "free_talk",
-  "job_interview",
-  "everyday",
-  "work_meeting",
-]);
+import type { CoachingIntensity } from "@/lib/types";
 
 const VALID_INTENSITIES = new Set<CoachingIntensity>(["gentle", "active"]);
 
@@ -32,17 +25,12 @@ export async function POST(request: Request) {
     );
   }
 
-  let scenario: ScenarioId = "free_talk";
   let intensity: CoachingIntensity = "gentle";
 
   try {
     const body = (await request.json()) as {
-      scenario?: string;
       intensity?: string;
     };
-    if (body.scenario && VALID_SCENARIOS.has(body.scenario as ScenarioId)) {
-      scenario = body.scenario as ScenarioId;
-    }
     if (
       body.intensity &&
       VALID_INTENSITIES.has(body.intensity as CoachingIntensity)
@@ -50,7 +38,7 @@ export async function POST(request: Request) {
       intensity = body.intensity as CoachingIntensity;
     }
   } catch {
-    // Use defaults if body is empty or malformed
+    // Use default if body is empty or malformed
   }
 
   try {
@@ -80,9 +68,7 @@ export async function POST(request: Request) {
               },
             },
             systemInstruction: {
-              parts: [
-                { text: buildTutorSystemInstruction(scenario, intensity) },
-              ],
+              parts: [{ text: buildTutorSystemInstruction(intensity) }],
             },
             tools: [
               {

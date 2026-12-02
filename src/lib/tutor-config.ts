@@ -3,52 +3,13 @@ import {
   Type,
   type FunctionDeclaration,
 } from "@google/genai";
-import type { CoachingIntensity, ScenarioId, ScenarioOption } from "./types";
+import type { CoachingIntensity } from "./types";
 
 export const GEMINI_LIVE_MODEL = "gemini-3.8-live";
 
-export const SCENARIOS: ScenarioOption[] = [
-  {
-    id: "free_talk",
-    label: "Free Talk",
-    shortHint: "Relaxed daily conversation to build natural flow",
-    arabicHint: "سوالف يومية بدون توتر",
-    starterPrompt:
-      "Start with a warm, relaxed greeting in English and ask a simple, engaging everyday question (like how their day or week is going in Saudi Arabia, coffee, weekend plans, or something they're excited about). Keep your opening to 2 short sentences.",
-  },
-  {
-    id: "job_interview",
-    label: "Job Interview",
-    shortHint: "Practice clear, confident answers for corporate or tech roles",
-    arabicHint: "تدريب على مقابلات العمل",
-    starterPrompt:
-      "Act as a friendly hiring manager. Greet the candidate warmly and ask the classic opening question: 'Tell me a little about yourself and what kind of role you're looking for.' Keep it natural and brief.",
-  },
-  {
-    id: "everyday",
-    label: "Everyday Scenarios",
-    shortHint: "Ordering coffee, travel, making plans, or small talk",
-    arabicHint: "مواقف يومية وسفر",
-    starterPrompt:
-      "Set up a quick, fun everyday roleplay—for example, chatting with a barista at a specialty coffee shop or checking into a hotel while traveling. Start in character with 2 short sentences.",
-  },
-  {
-    id: "work_meeting",
-    label: "Work Meeting",
-    shortHint: "Status updates, sharing ideas, and sounding concise",
-    arabicHint: "اجتماعات وعرض الأفكار",
-    starterPrompt:
-      "Act as a supportive teammate in a quick morning standup. Say hi and ask them to share one thing they are working on this week or a project they recently finished. Keep it brief.",
-  },
-];
-
 export function buildTutorSystemInstruction(
-  scenarioId: ScenarioId,
   intensity: CoachingIntensity
 ): string {
-  const scenario =
-    SCENARIOS.find((s) => s.id === scenarioId) ?? SCENARIOS[0];
-
   const correctionStyle =
     intensity === "gentle"
       ? `CORRECTION STYLE (GENTLE / FLOW-FIRST):
@@ -82,8 +43,8 @@ INTERACTIVE GEN-UI RULES:
 - Keep cognitive load LOW: call at most ONE tool per user turn, and only when it is genuinely helpful. Skip tools on simple greetings or error-free turns.
 - When the user clicks a practice button on a card, you will receive a short text cue from the client; warmly invite them to try the phrase in context and praise them briefly when they do.
 
-CURRENT SCENARIO: ${scenario.label}
-${scenario.starterPrompt}`;
+CONVERSATION OPENING (FREE TALK):
+Start with a warm, relaxed greeting in English and ask a simple, engaging everyday question (like how their day or week is going, coffee, weekend plans, or anything on their mind). If they want to practice a specific topic like a job interview or work meeting, follow their lead naturally. Keep your opening to 2 short sentences.`;
 }
 
 export const TUTOR_TOOL_DECLARATIONS: FunctionDeclaration[] = [

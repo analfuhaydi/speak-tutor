@@ -9,8 +9,7 @@ import {
   PhoneOff,
   Send,
 } from "lucide-react";
-import { SCENARIOS } from "@/lib/tutor-config";
-import type { CoachingIntensity, ScenarioId } from "@/lib/types";
+import type { CoachingIntensity } from "@/lib/types";
 import { useLiveTutor } from "@/lib/use-live-tutor";
 import { GenUiCard } from "./GenUiCard";
 import { SessionSummary } from "./SessionSummary";
@@ -25,7 +24,6 @@ function formatClock(seconds: number): string {
 }
 
 export function SpeakTutorApp() {
-  const [scenario, setScenario] = useState<ScenarioId>("free_talk");
   const [intensity, setIntensity] = useState<CoachingIntensity>("gentle");
   const [showTextInput, setShowTextInput] = useState(false);
   const [draftText, setDraftText] = useState("");
@@ -34,9 +32,6 @@ export function SpeakTutorApp() {
 
   const isSessionActive =
     tutor.status === "connecting" || tutor.status === "live";
-
-  const activeScenario =
-    SCENARIOS.find((s) => s.id === scenario) ?? SCENARIOS[0];
 
   const handleTextSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -65,29 +60,23 @@ export function SpeakTutorApp() {
           Speak Tutor
         </button>
 
-        <div className="top-bar-right">
-          {isSessionActive && (
-            <>
-              <span className="session-meta">{activeScenario.label}</span>
-              <span className="session-clock" aria-label="Session duration">
-                {formatClock(tutor.elapsedSeconds)}
-              </span>
-            </>
-          )}
-        </div>
+        {isSessionActive && (
+          <span className="session-clock" aria-label="Session duration">
+            {formatClock(tutor.elapsedSeconds)}
+          </span>
+        )}
       </header>
 
       <main className="main-stage">
         {(tutor.status === "idle" || tutor.status === "error") && (
-          <section className="setup-shell" aria-label="Start a speaking session">
-            <div className="setup-intro">
-              <h1 className="setup-title">
+          <section className="hero-shell" aria-label="Start a speaking session">
+            <div className="hero-copy">
+              <h1 className="hero-title">
                 Speak English without overthinking.
               </h1>
-              <p className="setup-subtitle">
-                You already understand English. Practice speaking out loud with
-                a calm tutor—switch to Arabic whenever you get stuck, and get
-                quiet grammar notes on the side.
+              <p className="hero-subtitle">
+                Just start talking. Switch to Arabic whenever you get stuck, and
+                let quiet grammar notes appear on the side.
               </p>
             </div>
 
@@ -108,39 +97,19 @@ export function SpeakTutorApp() {
               </div>
             )}
 
-            <div className="setup-block">
-              <div className="setup-block-label">Choose a topic</div>
-              <div
-                className="scenario-grid"
-                role="radiogroup"
-                aria-label="Conversation scenario"
+            <div className="hero-actions">
+              <button
+                id="btn-start-speaking"
+                type="button"
+                className="btn-primary btn-start"
+                onClick={() => void tutor.startLiveSession(intensity)}
               >
-                {SCENARIOS.map((item) => {
-                  const selected = item.id === scenario;
-                  return (
-                    <button
-                      key={item.id}
-                      id={`scenario-${item.id}`}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      className={`scenario-card ${selected ? "is-selected" : ""}`}
-                      onClick={() => setScenario(item.id)}
-                    >
-                      <span className="scenario-name">{item.label}</span>
-                      <span className="scenario-desc">{item.shortHint}</span>
-                      <span className="scenario-ar" dir="rtl" lang="ar">
-                        {item.arabicHint}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                <Mic size={18} />
+                <span>Start speaking</span>
+              </button>
 
-            <div className="setup-footer">
               <div
-                className="intensity-row"
+                className="intensity-control"
                 role="radiogroup"
                 aria-label="Coaching style"
               >
@@ -166,25 +135,13 @@ export function SpeakTutorApp() {
                   </button>
                 </div>
               </div>
-
-              <div className="cta-row">
-                <button
-                  id="btn-start-speaking"
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => void tutor.startLiveSession(scenario, intensity)}
-                >
-                  <Mic size={17} />
-                  <span>Start speaking</span>
-                </button>
-              </div>
             </div>
           </section>
         )}
 
         {isSessionActive && (
-          <section className="live-grid" aria-label="Active speaking session">
-            <div className="voice-column">
+          <section className="live-layout" aria-label="Active speaking session">
+            <div className="voice-stage">
               <div className="voice-center">
                 <VoiceRing
                   userLevel={tutor.userLevel}
@@ -214,7 +171,7 @@ export function SpeakTutorApp() {
                 </div>
               </div>
 
-              <div className="controls-area">
+              <div className="controls-dock-wrap">
                 {showTextInput && (
                   <form className="quick-input-form" onSubmit={handleTextSubmit}>
                     <input
@@ -222,7 +179,7 @@ export function SpeakTutorApp() {
                       type="text"
                       value={draftText}
                       onChange={(e) => setDraftText(e.target.value)}
-                      placeholder="Type a word or sentence in English or Arabic..."
+                      placeholder="Type in English or Arabic..."
                       autoFocus
                     />
                     <button
@@ -241,7 +198,9 @@ export function SpeakTutorApp() {
                     type="button"
                     className={`dock-btn ${tutor.muted ? "is-muted" : ""}`}
                     onClick={tutor.toggleMute}
-                    aria-label={tutor.muted ? "Unmute microphone" : "Mute microphone"}
+                    aria-label={
+                      tutor.muted ? "Unmute microphone" : "Mute microphone"
+                    }
                   >
                     {tutor.muted ? <MicOff size={18} /> : <Mic size={18} />}
                     <span>{tutor.muted ? "Muted" : "Mic"}</span>
@@ -254,7 +213,7 @@ export function SpeakTutorApp() {
                     onClick={handleStuckHelp}
                   >
                     <HelpCircle size={18} />
-                    <span>I&apos;m stuck</span>
+                    <span>Stuck</span>
                   </button>
 
                   <button
@@ -293,8 +252,8 @@ export function SpeakTutorApp() {
                 <div className="coach-empty">
                   <p className="coach-empty-title">Quietly listening</p>
                   <p className="coach-empty-body">
-                    Grammar fixes, natural phrasing upgrades, and Arabic-to-English
-                    rescues will appear here without interrupting you.
+                    Grammar fixes and natural phrasing will appear here without
+                    interrupting you.
                   </p>
                 </div>
               ) : (

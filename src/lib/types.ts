@@ -1,5 +1,3 @@
-export type ScenarioId = "free_talk" | "job_interview" | "everyday" | "work_meeting";
-
 export type CoachingIntensity = "gentle" | "active";
 
 export type SessionStatus =
@@ -8,14 +6,6 @@ export type SessionStatus =
   | "live"
   | "summary"
   | "error";
-
-export interface ScenarioOption {
-  id: ScenarioId;
-  label: string;
-  shortHint: string;
-  arabicHint: string;
-  starterPrompt: string;
-}
 
 export interface TranscriptLine {
   id: string;

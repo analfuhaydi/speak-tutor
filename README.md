@@ -9,7 +9,6 @@ A calm, real-time English speaking tutor powered by **Gemini 3.8 Live** (`gemini
   - **Natural Phrasing Upgrade** (with live Casual / Work register switcher)
   - **Arabic-to-English Rescue** (when you pause or drop a Saudi/Arabic word)
   - **Pronunciation Tips** (e.g., `/p/` vs `/b/` clarity and word stress)
-- **Interactive Preview Mode**: Explore the full coaching UI before adding an API key.
 
 ## Deploy to Vercel
 

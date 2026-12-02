@@ -33,7 +33,6 @@ interface UseLiveTutorResult {
     scenario: ScenarioId,
     intensity: CoachingIntensity
   ) => Promise<void>;
-  startDemoSession: (scenario: ScenarioId) => void;
   endSession: () => void;
   resetToIdle: () => void;
   toggleMute: () => void;
@@ -124,92 +123,6 @@ function parseToolCallToCard(
   return null;
 }
 
-const DEMO_SEQUENCE: Array<{
-  delayMs: number;
-  caption: { speaker: "user" | "tutor"; text: string };
-  card?: Omit<CoachingCard, "id" | "timestamp">;
-}> = [
-  {
-    delayMs: 300,
-    caption: {
-      speaker: "tutor",
-      text: "Hey! Glad you're here. How has your week been going so far?",
-    },
-  },
-  {
-    delayMs: 3200,
-    caption: {
-      speaker: "user",
-      text: "Honestly it was busy, I have a lot of work and I make a presentation yesterday for my manager.",
-    },
-  },
-  {
-    delayMs: 5200,
-    caption: {
-      speaker: "tutor",
-      text: "Nice—getting a presentation done for your manager is a big win! How did it go?",
-    },
-    card: {
-      type: "grammar_correction",
-      whatYouSaid: "I make a presentation yesterday",
-      naturalVersion: "I gave a presentation yesterday",
-      patternLabel: "Verb + Tense",
-      englishTip:
-        'In English we "give" or "do" a presentation (not "make"), and use past tense for yesterday.',
-      arabicTip:
-        'في الإنجليزي نستخدم gave a presentation بدل make، ونخلي الفعل بالماضي عشان yesterday.',
-    } as Omit<CoachingCard, "id" | "timestamp">,
-  },
-  {
-    delayMs: 9200,
-    caption: {
-      speaker: "user",
-      text: "It went good, بس يعني كنت متوتر شوي before I started speaking.",
-    },
-  },
-  {
-    delayMs: 11200,
-    caption: {
-      speaker: "tutor",
-      text: 'Totally normal to feel "a bit nervous" right before you start. What helped you settle in?',
-    },
-    card: {
-      type: "arabic_rescue",
-      arabicPhrase: "كنت متوتر شوي",
-      englishPhrase: "I was a bit nervous",
-      pronunciationGuide: "a bit NER-vus",
-      examples: [
-        "I was a bit nervous before the meeting, then it got easier.",
-        "Honestly, I always feel a bit nervous in the first minute.",
-      ],
-    } as Omit<CoachingCard, "id" | "timestamp">,
-  },
-  {
-    delayMs: 15500,
-    caption: {
-      speaker: "user",
-      text: "I think I want to improve my English because I want to be more confident in my job.",
-    },
-  },
-  {
-    delayMs: 17500,
-    caption: {
-      speaker: "tutor",
-      text: "That's a great goal—and you're already expressing your ideas clearly. Let's keep going!",
-    },
-    card: {
-      type: "phrasing_upgrade",
-      original: "I want to be more confident in my job",
-      casualVersion: "I want to feel more comfortable speaking at work",
-      professionalVersion:
-        "I'm focusing on communicating with more confidence in professional settings",
-      whyItWorks:
-        "Switching between casual and work-ready phrasing helps you sound natural in any room.",
-      arabicNote: "تقدر تبدّل بين الصيغة العادية والمهنية حسب الموقف.",
-    } as Omit<CoachingCard, "id" | "timestamp">,
-  },
-];
-
 export function useLiveTutor(): UseLiveTutorResult {
   const [status, setStatus] = useState<SessionStatus>("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -229,14 +142,10 @@ export function useLiveTutor(): UseLiveTutorResult {
   const sessionRef = useRef<Session | null>(null);
   const recorderRef = useRef<PcmRecorder | null>(null);
   const playerRef = useRef<PcmPlayer | null>(null);
-  const demoTimersRef = useRef<number[]>([]);
   const inputBufferRef = useRef("");
   const outputBufferRef = useRef("");
 
   const cleanupMediaAndSocket = useCallback(() => {
-    demoTimersRef.current.forEach((id) => window.clearTimeout(id));
-    demoTimersRef.current = [];
-
     recorderRef.current?.stop();
     recorderRef.current = null;
 
@@ -265,7 +174,7 @@ export function useLiveTutor(): UseLiveTutorResult {
   }, [cleanupMediaAndSocket]);
 
   useEffect(() => {
-    if (status !== "live" && status !== "demo") return;
+    if (status !== "live") return;
     const interval = window.setInterval(() => {
       setElapsedSeconds((prev) => prev + 1);
     }, 1000);
@@ -497,68 +406,6 @@ export function useLiveTutor(): UseLiveTutorResult {
     [cleanupMediaAndSocket, handleServerMessage]
   );
 
-  const startDemoSession = useCallback(
-    (scenario: ScenarioId) => {
-      cleanupMediaAndSocket();
-      setErrorMessage(null);
-      setNeedsApiKey(false);
-      setTranscript([]);
-      setCards([]);
-      setActiveCaption(null);
-      setElapsedSeconds(0);
-      setStatus("demo");
-
-      // Subtle scenario greeting customization
-      const firstGreeting =
-        scenario === "job_interview"
-          ? "Welcome! Let's keep this relaxed. Tell me a little about yourself and what you enjoy working on."
-          : scenario === "work_meeting"
-            ? "Morning! Quick standup—what's one thing you've been working on this week?"
-            : scenario === "everyday"
-              ? "Hey there, welcome in! What can I get started for you today?"
-              : DEMO_SEQUENCE[0].caption.text;
-
-      DEMO_SEQUENCE.forEach((step, index) => {
-        const timer = window.setTimeout(() => {
-          const caption =
-            index === 0
-              ? { speaker: "tutor" as const, text: firstGreeting }
-              : step.caption;
-
-          setActiveCaption(caption);
-          flushTranscriptLine(caption.speaker, caption.text);
-
-          if (caption.speaker === "tutor") {
-            setTutorSpeaking(true);
-            setTutorLevel(0.65);
-            const stopTimer = window.setTimeout(() => {
-              setTutorSpeaking(false);
-              setTutorLevel(0);
-            }, 1900);
-            demoTimersRef.current.push(stopTimer);
-          } else {
-            setUserLevel(0.6);
-            const stopTimer = window.setTimeout(() => {
-              setUserLevel(0);
-            }, 1500);
-            demoTimersRef.current.push(stopTimer);
-          }
-
-          if (step.card) {
-            const fullCard = {
-              ...step.card,
-              id: makeId("demo_card"),
-              timestamp: Date.now(),
-            } as CoachingCard;
-            setCards((prev) => [fullCard, ...prev]);
-          }
-        }, step.delayMs);
-        demoTimersRef.current.push(timer);
-      });
-    },
-    [cleanupMediaAndSocket, flushTranscriptLine]
-  );
-
   const endSession = useCallback(() => {
     cleanupMediaAndSocket();
     setStatus("summary");
@@ -593,14 +440,6 @@ export function useLiveTutor(): UseLiveTutorResult {
           turns: [{ role: "user", parts: [{ text: cleaned }] }],
           turnComplete: true,
         });
-      } else if (status === "demo") {
-        const replyTimer = window.setTimeout(() => {
-          const reply =
-            'Great try! In preview mode I\'m showing sample coaching—add GEMINI_API_KEY in .env.local to talk live with Gemini 3.8 Live.';
-          setActiveCaption({ speaker: "tutor", text: reply });
-          flushTranscriptLine("tutor", reply);
-        }, 650);
-        demoTimersRef.current.push(replyTimer);
       }
     },
     [flushTranscriptLine, status]
@@ -616,11 +455,6 @@ export function useLiveTutor(): UseLiveTutorResult {
         sessionRef.current.sendClientContent({
           turns: [{ role: "user", parts: [{ text: promptText }] }],
           turnComplete: true,
-        });
-      } else if (status === "demo") {
-        setActiveCaption({
-          speaker: "tutor",
-          text: "Awesome—go ahead and say that sentence out loud, take your time.",
         });
       }
     },
@@ -644,7 +478,6 @@ export function useLiveTutor(): UseLiveTutorResult {
     activeCaption,
     cards,
     startLiveSession,
-    startDemoSession,
     endSession,
     resetToIdle,
     toggleMute,

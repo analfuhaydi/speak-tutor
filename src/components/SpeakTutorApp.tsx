@@ -33,9 +33,7 @@ export function SpeakTutorApp() {
   const tutor = useLiveTutor();
 
   const isSessionActive =
-    tutor.status === "connecting" ||
-    tutor.status === "live" ||
-    tutor.status === "demo";
+    tutor.status === "connecting" || tutor.status === "live";
 
   const activeScenario =
     SCENARIOS.find((s) => s.id === scenario) ?? SCENARIOS[0];
@@ -70,11 +68,7 @@ export function SpeakTutorApp() {
         <div className="top-bar-right">
           {isSessionActive && (
             <>
-              <span className="session-meta">
-                {tutor.status === "demo"
-                  ? "Interactive Preview"
-                  : activeScenario.label}
-              </span>
+              <span className="session-meta">{activeScenario.label}</span>
               <span className="session-clock" aria-label="Session duration">
                 {formatClock(tutor.elapsedSeconds)}
               </span>
@@ -99,20 +93,11 @@ export function SpeakTutorApp() {
 
             {tutor.needsApiKey && (
               <div className="notice-box" role="status">
-                <p className="notice-title">Add your Gemini API key to go live</p>
+                <p className="notice-title">Voice service not configured</p>
                 <p className="notice-body">
-                  Set <code>GEMINI_API_KEY</code> in <code>.env.local</code> and
-                  restart the server to talk live with{" "}
-                  <code>gemini-3.8-live</code>. Meanwhile, you can explore the
-                  full coaching UI in preview mode.
+                  Set <code>GEMINI_API_KEY</code> in your environment variables
+                  to connect to <code>gemini-3.8-live</code>.
                 </p>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => tutor.startDemoSession(scenario)}
-                >
-                  Open interactive preview
-                </button>
               </div>
             )}
 
@@ -192,15 +177,6 @@ export function SpeakTutorApp() {
                   <Mic size={17} />
                   <span>Start speaking</span>
                 </button>
-
-                <button
-                  id="btn-try-preview"
-                  type="button"
-                  className="btn-text"
-                  onClick={() => tutor.startDemoSession(scenario)}
-                >
-                  Preview coaching UI
-                </button>
               </div>
             </div>
           </section>
@@ -266,7 +242,6 @@ export function SpeakTutorApp() {
                     className={`dock-btn ${tutor.muted ? "is-muted" : ""}`}
                     onClick={tutor.toggleMute}
                     aria-label={tutor.muted ? "Unmute microphone" : "Mute microphone"}
-                    disabled={tutor.status === "demo"}
                   >
                     {tutor.muted ? <MicOff size={18} /> : <Mic size={18} />}
                     <span>{tutor.muted ? "Muted" : "Mic"}</span>

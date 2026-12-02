@@ -6,7 +6,6 @@ export type SessionStatus =
   | "idle"
   | "connecting"
   | "live"
-  | "demo"
   | "summary"
   | "error";
 

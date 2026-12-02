@@ -63,7 +63,6 @@ export async function POST() {
             },
           },
         },
-        httpOptions: { apiVersion: "v1alpha" },
       },
     });
 

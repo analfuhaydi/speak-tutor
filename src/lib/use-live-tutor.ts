@@ -161,6 +161,7 @@ export function useLiveTutor(): UseLiveTutorResult {
   const sessionStartMsRef = useRef<number>(0);
   const greetingSentMsRef = useRef<number>(0);
   const traceFlushedRef = useRef<boolean>(false);
+  const attemptIdRef = useRef<number>(0);
 
   const logEvent = useCallback(
     (type: string, data?: Record<string, unknown>) => {
@@ -229,6 +230,8 @@ export function useLiveTutor(): UseLiveTutorResult {
   }, []);
 
   const cleanupMediaAndSocket = useCallback(() => {
+    attemptIdRef.current += 1;
+
     recorderRef.current?.stop();
     recorderRef.current = null;
 
@@ -445,18 +448,14 @@ export function useLiveTutor(): UseLiveTutorResult {
             functionResponses.push({
               id: fc.id,
               name: fc.name,
-              response: {
-                cleared: true,
-                instruction:
-                  "Card cleared. Briefly praise the learner and ask the next natural conversation question out loud.",
-              },
-              scheduling: FunctionResponseScheduling.WHEN_IDLE,
+              response: { cleared: true },
+              scheduling: FunctionResponseScheduling.SILENT,
             });
             logEvent("tool.response", {
               id: fc.id,
               name: fc.name,
               cleared: true,
-              scheduling: "WHEN_IDLE",
+              scheduling: "SILENT",
             });
             continue;
           }
@@ -476,19 +475,14 @@ export function useLiveTutor(): UseLiveTutorResult {
           functionResponses.push({
             id: fc.id,
             name: fc.name,
-            response: {
-              rendered: Boolean(card),
-              instruction: card
-                ? "Card is visible on screen. Briefly acknowledge what the learner meant and invite them to say the target phrase out loud."
-                : "Card could not be rendered; continue the conversation naturally.",
-            },
-            scheduling: FunctionResponseScheduling.WHEN_IDLE,
+            response: { rendered: Boolean(card) },
+            scheduling: FunctionResponseScheduling.SILENT,
           });
           logEvent("tool.response", {
             id: fc.id,
             name: fc.name,
             rendered: Boolean(card),
-            scheduling: "WHEN_IDLE",
+            scheduling: "SILENT",
           });
         }
 
@@ -511,6 +505,8 @@ export function useLiveTutor(): UseLiveTutorResult {
     setElapsedSeconds(0);
     inputBufferRef.current = "";
     outputBufferRef.current = "";
+
+    const attemptId = ++attemptIdRef.current;
 
     // Unlock playback AudioContext synchronously inside the user click gesture (Safari/iOS)
     const player = new PcmPlayer((level, speaking) => {
@@ -544,40 +540,51 @@ export function useLiveTutor(): UseLiveTutorResult {
     setStatus("connecting");
 
     try {
-      // 1. Initialize microphone AND mint ephemeral token in parallel to minimize startup latency
+      // 1. Run mic setup AND (ephemeral token -> WebSocket connect) fully in parallel
       const recorder = new PcmRecorder();
       recorderRef.current = recorder;
 
-      const tokenStart = Date.now();
-      const [, tokenResult] = await Promise.all([
-        recorder
-          .start((base64Pcm, level) => {
-            setUserLevel(level);
-            if (base64Pcm && sessionRef.current) {
-              if (traceRef.current) {
-                traceRef.current.metrics.audioChunksSent += 1;
-                if (traceRef.current.metrics.audioChunksSent === 1) {
-                  logEvent("audio.first_sent");
-                }
+      const micPromise = recorder
+        .start((base64Pcm, level) => {
+          if (attemptId !== attemptIdRef.current) return;
+          setUserLevel(level);
+          if (base64Pcm && sessionRef.current) {
+            if (traceRef.current) {
+              traceRef.current.metrics.audioChunksSent += 1;
+              if (traceRef.current.metrics.audioChunksSent === 1) {
+                logEvent("audio.first_sent");
               }
-              sessionRef.current.sendRealtimeInput({
-                audio: {
-                  data: base64Pcm,
-                  mimeType: "audio/pcm;rate=16000",
-                },
-              });
             }
-          })
-          .then(() => {
+            sessionRef.current.sendRealtimeInput({
+              audio: {
+                data: base64Pcm,
+                mimeType: "audio/pcm;rate=16000",
+              },
+            });
+          }
+        })
+        .then(() => {
+          if (attemptId === attemptIdRef.current) {
             logEvent("mic.ready");
-          }),
-        fetch("/api/live-token", { method: "POST" }).then(async (res) => {
+          }
+        });
+
+      const tokenStart = Date.now();
+      const connectPromise = fetch("/api/live-token", { method: "POST" }).then(
+        async (res) => {
           const data = (await res.json()) as {
             configured?: boolean;
             token?: string;
             model?: string;
             error?: string;
           };
+          if (attemptId !== attemptIdRef.current) {
+            return {
+              needsApiKey: false,
+              error: null as string | null,
+              session: null as Session | null,
+            };
+          }
           logEvent("token.response", {
             status: res.status,
             ok: res.ok,
@@ -586,76 +593,132 @@ export function useLiveTutor(): UseLiveTutorResult {
             latencyMs: Date.now() - tokenStart,
             error: data.error,
           });
-          return { res, data };
-        }),
+
+          if (!res.ok || !data.token) {
+            return {
+              needsApiKey: data.configured === false,
+              error: data.error || "Could not initialize live session.",
+              session: null as Session | null,
+            };
+          }
+
+          const resolvedModel = data.model || GEMINI_LIVE_MODEL;
+          if (traceRef.current) {
+            traceRef.current.model = resolvedModel;
+          }
+
+          const ai = new GoogleGenAI({
+            apiKey: data.token,
+            httpOptions: { apiVersion: "v1alpha" },
+          });
+
+          const wsStart = Date.now();
+          const session = await ai.live.connect({
+            model: resolvedModel,
+            callbacks: {
+              onopen: () => {
+                if (attemptId !== attemptIdRef.current) return;
+                logEvent("ws.open", { latencyMs: Date.now() - wsStart });
+              },
+              onmessage: (msg) => {
+                if (attemptId !== attemptIdRef.current) return;
+                handleServerMessage(msg);
+              },
+              onerror: (event) => {
+                if (attemptId !== attemptIdRef.current) return;
+                logEvent("ws.error", {
+                  message:
+                    event instanceof ErrorEvent
+                      ? event.message
+                      : "WebSocket error",
+                });
+                console.error("Gemini Live socket error:", event);
+                setErrorMessage(
+                  "Connection interrupted. You can restart anytime."
+                );
+                flushTrace("error");
+                cleanupMediaAndSocket();
+                setStatus("error");
+              },
+              onclose: (event) => {
+                if (attemptId !== attemptIdRef.current) return;
+                logEvent("ws.close", {
+                  code: event?.code,
+                  reason: event?.reason,
+                  wasClean: event?.wasClean,
+                });
+                flushTrace(event?.wasClean === false ? "error" : "completed");
+                setStatus((prev) => (prev === "live" ? "summary" : prev));
+              },
+            },
+          });
+
+          return {
+            needsApiKey: false,
+            error: null as string | null,
+            session,
+          };
+        }
+      );
+
+      // Wait for both mic and WebSocket setup; if cancelled or mic fails, close cleanly
+      const [micOutcome, connectOutcome] = await Promise.allSettled([
+        micPromise,
+        connectPromise,
       ]);
 
-      const { res, data } = tokenResult;
+      const openedSession =
+        connectOutcome.status === "fulfilled"
+          ? connectOutcome.value.session
+          : null;
 
-      if (!res.ok || !data.token) {
+      if (attemptId !== attemptIdRef.current) {
+        recorder.stop();
+        if (openedSession) {
+          try {
+            openedSession.close();
+          } catch {
+            // Ignore close errors
+          }
+        }
+        return;
+      }
+
+      if (micOutcome.status === "rejected") {
+        if (openedSession) {
+          try {
+            openedSession.close();
+          } catch {
+            // Ignore close errors
+          }
+        }
+        throw micOutcome.reason;
+      }
+
+      if (connectOutcome.status === "rejected") {
+        throw connectOutcome.reason;
+      }
+
+      if (!connectOutcome.value.session) {
         cleanupMediaAndSocket();
-        if (data.configured === false) {
+        if (connectOutcome.value.needsApiKey) {
           setNeedsApiKey(true);
           flushTrace("error");
           setStatus("idle");
           return;
         }
-        throw new Error(data.error || "Could not initialize live session.");
+        throw new Error(
+          connectOutcome.value.error || "Could not initialize live session."
+        );
       }
 
-      const resolvedModel = data.model || GEMINI_LIVE_MODEL;
-      if (traceRef.current) {
-        traceRef.current.model = resolvedModel;
-      }
-
-      // 2. Connect directly from browser to Gemini 4 Live using ephemeral token
-      const ai = new GoogleGenAI({
-        apiKey: data.token,
-        httpOptions: { apiVersion: "v1alpha" },
-      });
-
-      const wsStart = Date.now();
-      const session = await ai.live.connect({
-        model: resolvedModel,
-        callbacks: {
-          onopen: () => {
-            logEvent("ws.open", { latencyMs: Date.now() - wsStart });
-            setStatus("live");
-          },
-          onmessage: (msg) => {
-            handleServerMessage(msg);
-          },
-          onerror: (event) => {
-            logEvent("ws.error", {
-              message:
-                event instanceof ErrorEvent ? event.message : "WebSocket error",
-            });
-            console.error("Gemini Live socket error:", event);
-            setErrorMessage(
-              "Connection interrupted. You can restart anytime."
-            );
-            flushTrace("error");
-            cleanupMediaAndSocket();
-            setStatus("error");
-          },
-          onclose: (event) => {
-            logEvent("ws.close", {
-              code: event?.code,
-              reason: event?.reason,
-              wasClean: event?.wasClean,
-            });
-            flushTrace(event?.wasClean === false ? "error" : "completed");
-            setStatus((prev) => (prev === "live" ? "summary" : prev));
-          },
-        },
-      });
-
-      sessionRef.current = session;
+      sessionRef.current = connectOutcome.value.session;
+      setStatus("live");
 
       // Nudge the tutor to greet the learner first so they don't face awkward silence
       greetingSentMsRef.current = Date.now();
       logEvent("client.greeting_nudge");
-      session.sendClientContent({
+      connectOutcome.value.session.sendClientContent({
         turns: [
           {
             role: "user",
@@ -669,6 +732,7 @@ export function useLiveTutor(): UseLiveTutorResult {
         turnComplete: true,
       });
     } catch (err) {
+      if (attemptId !== attemptIdRef.current) return;
       cleanupMediaAndSocket();
       const message =
         err instanceof DOMException && err.name === "NotAllowedError"
@@ -733,6 +797,7 @@ export function useLiveTutor(): UseLiveTutorResult {
   const dismissCard = useCallback(() => {
     logEvent("ui.dismiss_card", { cardId: activeCardRef.current?.id });
     clearActiveCardState();
+    setTutorCaption("");
   }, [clearActiveCardState, logEvent]);
 
   const copyTrace = useCallback(async (): Promise<boolean> => {

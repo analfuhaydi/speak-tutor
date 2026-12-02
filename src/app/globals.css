@@ -74,6 +74,9 @@ input {
 }
 
 .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
   background: none;
   border: none;
   cursor: pointer;
@@ -82,6 +85,26 @@ input {
   letter-spacing: -0.025em;
   color: var(--ink-primary);
   padding: 6px 0;
+}
+
+.wordmark-mascot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 30px;
+  height: 17px;
+  border-radius: var(--radius-pill);
+  background: var(--ink-primary);
+  flex-shrink: 0;
+}
+
+.wordmark-eye {
+  width: 3px;
+  height: 4.5px;
+  border-radius: var(--radius-pill);
+  background: var(--ink-inverse);
+  animation: sawtBlink 5.2s infinite;
 }
 
 .session-clock {

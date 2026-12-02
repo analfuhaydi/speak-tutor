@@ -44,7 +44,13 @@ export function SpeakTutorApp() {
           }}
           aria-label="Speak Tutor home"
         >
-          Speak Tutor
+          {!isSessionActive && (
+            <span className="wordmark-mascot" aria-hidden="true">
+              <span className="wordmark-eye" />
+              <span className="wordmark-eye" />
+            </span>
+          )}
+          <span>Speak Tutor</span>
         </button>
 
         {isSessionActive && (

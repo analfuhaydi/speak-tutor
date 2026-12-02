@@ -29,6 +29,7 @@ interface UseLiveTutorResult {
   tutorCaption: string;
   activeCard: CoachingCard | null;
   savedCards: CoachingCard[];
+  justMastered: boolean;
   hasTrace: boolean;
   startLiveSession: () => Promise<void>;
   endSession: () => void;
@@ -141,6 +142,7 @@ export function useLiveTutor(): UseLiveTutorResult {
   const [tutorCaption, setTutorCaption] = useState("");
   const [activeCard, setActiveCard] = useState<CoachingCard | null>(null);
   const [savedCards, setSavedCards] = useState<CoachingCard[]>([]);
+  const [justMastered, setJustMastered] = useState(false);
   const [hasTrace, setHasTrace] = useState(false);
 
   const sessionRef = useRef<Session | null>(null);
@@ -148,6 +150,7 @@ export function useLiveTutor(): UseLiveTutorResult {
   const playerRef = useRef<PcmPlayer | null>(null);
   const inputBufferRef = useRef("");
   const outputBufferRef = useRef("");
+  const masteryTimerRef = useRef<number | null>(null);
 
   const traceRef = useRef<SessionTrace | null>(null);
   const sessionStartMsRef = useRef<number>(0);
@@ -367,6 +370,15 @@ export function useLiveTutor(): UseLiveTutorResult {
           if (fc.name === "clear_coaching_card") {
             setActiveCard(null);
             setTutorCaption("");
+            if (args.mastered !== false) {
+              setJustMastered(true);
+              if (masteryTimerRef.current) {
+                window.clearTimeout(masteryTimerRef.current);
+              }
+              masteryTimerRef.current = window.setTimeout(() => {
+                setJustMastered(false);
+              }, 1600);
+            }
             functionResponses.push({
               id: fc.id,
               name: fc.name,
@@ -685,6 +697,7 @@ export function useLiveTutor(): UseLiveTutorResult {
     tutorCaption,
     activeCard,
     savedCards,
+    justMastered,
     hasTrace,
     startLiveSession,
     endSession,

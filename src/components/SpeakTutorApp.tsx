@@ -4,8 +4,8 @@ import { useState } from "react";
 import { Check, Copy, HelpCircle, Mic, MicOff, PhoneOff } from "lucide-react";
 import { useLiveTutor } from "@/lib/use-live-tutor";
 import { GenUiCard } from "./GenUiCard";
+import { SawtMascot } from "./SawtMascot";
 import { SessionSummary } from "./SessionSummary";
-import { VoiceRing } from "./VoiceRing";
 
 function formatClock(seconds: number): string {
   const m = Math.floor(seconds / 60)
@@ -14,6 +14,8 @@ function formatClock(seconds: number): string {
   const s = (seconds % 60).toString().padStart(2, "0");
   return `${m}:${s}`;
 }
+
+const MIC_BAR_WEIGHTS = [0.45, 0.85, 1, 0.8, 0.45];
 
 export function SpeakTutorApp() {
   const [copiedErrorTrace, setCopiedErrorTrace] = useState(false);
@@ -114,13 +116,13 @@ export function SpeakTutorApp() {
             aria-label="Active speaking session"
           >
             <div className="voice-anchor">
-              <VoiceRing
+              <SawtMascot
                 userLevel={tutor.userLevel}
                 tutorLevel={tutor.tutorLevel}
                 tutorSpeaking={tutor.tutorSpeaking}
-                muted={tutor.muted}
                 connecting={tutor.status === "connecting"}
                 compact={hasCard}
+                mastered={tutor.justMastered}
               />
             </div>
 
@@ -145,14 +147,31 @@ export function SpeakTutorApp() {
                 <button
                   id="btn-toggle-mute"
                   type="button"
-                  className={`dock-btn ${tutor.muted ? "is-muted" : ""}`}
+                  className={`dock-btn dock-btn-mic ${tutor.muted ? "is-muted" : ""}`}
                   onClick={tutor.toggleMute}
                   aria-label={
                     tutor.muted ? "Unmute microphone" : "Mute microphone"
                   }
                 >
-                  {tutor.muted ? <MicOff size={18} /> : <Mic size={18} />}
-                  <span>{tutor.muted ? "Muted" : "Mic"}</span>
+                  {tutor.muted ? (
+                    <MicOff size={18} />
+                  ) : (
+                    <span className="mic-bars" aria-hidden="true">
+                      {MIC_BAR_WEIGHTS.map((w, i) => {
+                        const h = Math.max(
+                          4,
+                          Math.round(5 + tutor.userLevel * 18 * w)
+                        );
+                        return (
+                          <span
+                            key={i}
+                            className="mic-bar"
+                            style={{ height: `${h}px` }}
+                          />
+                        );
+                      })}
+                    </span>
+                  )}
                 </button>
 
                 <button

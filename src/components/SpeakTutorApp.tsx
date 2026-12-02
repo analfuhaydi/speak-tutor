@@ -117,7 +117,6 @@ export function SpeakTutorApp() {
           >
             <div className="voice-anchor">
               <SawtMascot
-                userLevel={tutor.userLevel}
                 tutorLevel={tutor.tutorLevel}
                 tutorSpeaking={tutor.tutorSpeaking}
                 connecting={tutor.status === "connecting"}
@@ -153,25 +152,24 @@ export function SpeakTutorApp() {
                     tutor.muted ? "Unmute microphone" : "Mute microphone"
                   }
                 >
-                  {tutor.muted ? (
-                    <MicOff size={18} />
-                  ) : (
-                    <span className="mic-bars" aria-hidden="true">
-                      {MIC_BAR_WEIGHTS.map((w, i) => {
-                        const h = Math.max(
-                          4,
-                          Math.round(5 + tutor.userLevel * 18 * w)
-                        );
-                        return (
-                          <span
-                            key={i}
-                            className="mic-bar"
-                            style={{ height: `${h}px` }}
-                          />
-                        );
-                      })}
-                    </span>
-                  )}
+                  {tutor.muted ? <MicOff size={17} /> : <Mic size={17} />}
+                  <span className="mic-bars" aria-hidden="true">
+                    {MIC_BAR_WEIGHTS.map((w, i) => {
+                      const h = tutor.muted
+                        ? 4
+                        : Math.max(
+                            4,
+                            Math.round(5 + tutor.userLevel * 18 * w)
+                          );
+                      return (
+                        <span
+                          key={i}
+                          className="mic-bar"
+                          style={{ height: `${h}px` }}
+                        />
+                      );
+                    })}
+                  </span>
                 </button>
 
                 <button

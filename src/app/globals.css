@@ -236,16 +236,15 @@ input {
 /* Sawt Mascot (Full Centered & Compact Top Floating) */
 .sawt-stack {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 9px;
+  justify-content: center;
   padding: 12px 0;
-  transition: transform 360ms var(--ease-out), gap 320ms var(--ease-out);
+  transition: transform 360ms var(--ease-out);
 }
 
 .sawt-head {
-  width: 96px;
-  height: 52px;
+  width: 108px;
+  height: 58px;
   background: var(--ink-primary);
   border-radius: var(--radius-pill);
   display: grid;
@@ -254,19 +253,19 @@ input {
   transition:
     width 360ms var(--ease-out),
     height 360ms var(--ease-out),
-    transform 320ms var(--ease-out);
+    transform 100ms linear;
   animation: sawtFloat 3.8s ease-in-out infinite;
 }
 
 .sawt-eyes {
   display: flex;
-  gap: 16px;
+  gap: 18px;
   transition: transform 300ms var(--ease-out);
 }
 
 .sawt-eye {
   width: 9px;
-  height: 12px;
+  height: 13px;
   border-radius: var(--radius-pill);
   background: var(--ink-inverse);
   transform-origin: center;
@@ -274,100 +273,47 @@ input {
   transition: all 240ms var(--ease-out);
 }
 
-.sawt-mid {
-  width: 72px;
-  height: 18px;
-  background: #3a3a37;
-  border-radius: var(--radius-pill);
-  transition:
-    transform 85ms linear,
-    width 320ms var(--ease-out),
-    height 320ms var(--ease-out),
-    background-color 220ms var(--ease-out);
-}
-
-.sawt-base {
-  width: 44px;
-  height: 13px;
-  background: #a8a8a1;
-  border-radius: var(--radius-pill);
-  transition:
-    transform 85ms linear,
-    width 320ms var(--ease-out),
-    height 320ms var(--ease-out),
-    background-color 220ms var(--ease-out);
-}
-
 /* Sawt States */
 .sawt-stack.is-connecting .sawt-head {
   animation: gentlePulse 1.6s ease-in-out infinite;
 }
 
-.sawt-stack.is-listening .sawt-eyes {
-  transform: translateY(-3px);
-}
-
-.sawt-stack.is-listening .sawt-mid {
-  background: var(--ink-primary);
-}
-
-.sawt-stack.is-speaking .sawt-mid {
-  background: var(--ink-primary);
-}
-
-.sawt-stack.is-speaking .sawt-base {
-  background: var(--ink-secondary);
+.sawt-stack.is-speaking .sawt-head {
+  animation: none;
 }
 
 .sawt-stack.is-compact {
-  gap: 5px;
   padding: 4px 0;
 }
 
 .sawt-stack.is-compact .sawt-head {
-  width: 60px;
-  height: 33px;
+  width: 66px;
+  height: 36px;
   box-shadow: var(--shadow-sm);
   animation: none;
 }
 
 .sawt-stack.is-compact .sawt-eyes {
-  gap: 10px;
+  gap: 11px;
   transform: translateY(4px);
 }
 
 .sawt-stack.is-compact .sawt-eye {
   width: 6px;
-  height: 8px;
-}
-
-.sawt-stack.is-compact .sawt-mid {
-  width: 44px;
-  height: 11px;
-}
-
-.sawt-stack.is-compact .sawt-base {
-  width: 26px;
-  height: 8px;
+  height: 8.5px;
 }
 
 .sawt-stack.is-mastered {
-  gap: 6px;
   transform: scale(1.06);
 }
 
 .sawt-stack.is-mastered .sawt-eye {
   animation: none;
-  width: 13px;
-  height: 7px;
+  width: 14px;
+  height: 7.5px;
   background: transparent;
   border-top: 2.8px solid var(--ink-inverse);
   border-radius: 999px 999px 0 0;
-}
-
-.sawt-stack.is-mastered .sawt-mid,
-.sawt-stack.is-mastered .sawt-base {
-  background: var(--ink-primary);
 }
 
 /* Tutor Transcript (only shown when no Gen-UI card is active) */
@@ -454,7 +400,7 @@ input {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius-pill);
@@ -469,9 +415,8 @@ input {
 }
 
 .dock-btn-mic {
-  min-width: 54px;
   height: 40px;
-  padding: 0 14px;
+  padding: 0 15px;
 }
 
 .mic-bars {
@@ -483,10 +428,14 @@ input {
 }
 
 .mic-bar {
-  width: 3px;
+  width: 2.8px;
   border-radius: 99px;
   background: var(--ink-primary);
-  transition: height 75ms linear;
+  transition: height 75ms linear, opacity 150ms ease;
+}
+
+.dock-btn-mic.is-muted .mic-bar {
+  opacity: 0.3;
 }
 
 .dock-btn:hover {

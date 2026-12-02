@@ -98,15 +98,28 @@ export class PcmPlayer {
     this.onLevelChange = onLevelChange;
   }
 
+  private createAudioContext(): AudioContext {
+    try {
+      return new AudioContext({ sampleRate: this.sampleRate });
+    } catch {
+      return new AudioContext();
+    }
+  }
+
   private ensureContext(): AudioContext {
     if (!this.context || this.context.state === "closed") {
-      this.context = new AudioContext({ sampleRate: this.sampleRate });
+      this.context = this.createAudioContext();
       this.nextStartTime = this.context.currentTime;
     }
     if (this.context.state === "suspended") {
       void this.context.resume();
     }
     return this.context;
+  }
+
+  /** Call synchronously inside a user gesture so Safari/iOS allows immediate playback. */
+  unlock() {
+    this.ensureContext();
   }
 
   enqueue(base64Pcm: string) {

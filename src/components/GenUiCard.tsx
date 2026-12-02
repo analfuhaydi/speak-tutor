@@ -1,18 +1,32 @@
 "use client";
 
 import { useState } from "react";
+import { X } from "lucide-react";
 import type { CoachingCard } from "@/lib/types";
 
 interface GenUiCardProps {
   card: CoachingCard;
+  onDismiss?: () => void;
 }
 
-export function GenUiCard({ card }: GenUiCardProps) {
+export function GenUiCard({ card, onDismiss }: GenUiCardProps) {
   const [register, setRegister] = useState<"casual" | "professional">("casual");
+
+  const dismissButton = onDismiss ? (
+    <button
+      type="button"
+      className="card-dismiss"
+      onClick={onDismiss}
+      aria-label="Dismiss coaching card"
+    >
+      <X size={15} />
+    </button>
+  ) : null;
 
   if (card.type === "grammar_correction") {
     return (
       <article className="gen-card" aria-label="Grammar correction">
+        {dismissButton}
         <div className="grammar-diff">
           <p className="grammar-before">{card.whatYouSaid}</p>
           <p className="grammar-after">{card.naturalVersion}</p>
@@ -27,6 +41,7 @@ export function GenUiCard({ card }: GenUiCardProps) {
 
     return (
       <article className="gen-card" aria-label="Natural phrasing">
+        {dismissButton}
         <div className="register-toggle" role="tablist" aria-label="Tone">
           <button
             type="button"
@@ -56,6 +71,7 @@ export function GenUiCard({ card }: GenUiCardProps) {
   if (card.type === "arabic_rescue") {
     return (
       <article className="gen-card" aria-label="Arabic to English phrase">
+        {dismissButton}
         <div className="rescue-pair">
           <p className="rescue-arabic" dir="rtl" lang="ar">
             {card.arabicPhrase}
@@ -71,6 +87,7 @@ export function GenUiCard({ card }: GenUiCardProps) {
 
   return (
     <article className="gen-card" aria-label="Pronunciation focus">
+      {dismissButton}
       <div className="pron-head">
         <span className="pron-word">{card.word}</span>
         {card.phoneticHint && (

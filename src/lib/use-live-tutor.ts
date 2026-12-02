@@ -36,7 +36,6 @@ interface UseLiveTutorResult {
   resetToIdle: () => void;
   toggleMute: () => void;
   askForStuckHelp: () => void;
-  practiceCard: (cardId: string, promptText: string) => void;
   dismissCard: () => void;
   copyTrace: () => Promise<boolean>;
 }
@@ -47,8 +46,22 @@ declare global {
   }
 }
 
+const MAX_TURNS_BEFORE_AUTO_CLEAR = 3;
+
 function makeId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function getCardKey(card: CoachingCard): string {
+  const primary =
+    card.type === "grammar_correction"
+      ? card.naturalVersion
+      : card.type === "phrasing_upgrade"
+        ? card.professionalVersion
+        : card.type === "arabic_rescue"
+          ? card.englishPhrase
+          : card.word;
+  return `${card.type}:${primary.trim().toLowerCase()}`;
 }
 
 function parseToolCallToCard(
@@ -57,7 +70,7 @@ function parseToolCallToCard(
 ): CoachingCard | null {
   const now = Date.now();
   const str = (key: string, fallback = "") =>
-    typeof args[key] === "string" ? (args[key] as string) : fallback;
+    typeof args[key] === "string" ? (args[key] as string).trim() : fallback;
 
   if (name === "show_grammar_correction") {
     const whatYouSaid = str("whatYouSaid");
@@ -69,9 +82,6 @@ function parseToolCallToCard(
       timestamp: now,
       whatYouSaid,
       naturalVersion,
-      patternLabel: str("patternLabel", "Grammar"),
-      englishTip: str("englishTip"),
-      arabicTip: str("arabicTip"),
     };
   }
 
@@ -87,8 +97,6 @@ function parseToolCallToCard(
       original,
       casualVersion: casualVersion || professionalVersion,
       professionalVersion: professionalVersion || casualVersion,
-      whyItWorks: str("whyItWorks"),
-      arabicNote: str("arabicNote") || undefined,
     };
   }
 
@@ -96,17 +104,14 @@ function parseToolCallToCard(
     const arabicPhrase = str("arabicPhrase");
     const englishPhrase = str("englishPhrase");
     if (!englishPhrase) return null;
-    const rawExamples = Array.isArray(args.examples)
-      ? args.examples.filter((item): item is string => typeof item === "string")
-      : [];
+    const pronunciationGuide = str("pronunciationGuide") || undefined;
     return {
       id: makeId("rescue"),
       type: "arabic_rescue",
       timestamp: now,
       arabicPhrase,
       englishPhrase,
-      pronunciationGuide: str("pronunciationGuide"),
-      examples: rawExamples.slice(0, 2),
+      pronunciationGuide,
     };
   }
 
@@ -118,11 +123,8 @@ function parseToolCallToCard(
       type: "pronunciation_tip",
       timestamp: now,
       word,
-      soundContrast: str("soundContrast", "Clarity"),
       phoneticHint: str("phoneticHint"),
-      tip: str("tip"),
-      arabicTip: str("arabicTip"),
-      practiceSentence: str("practiceSentence"),
+      practiceSentence: str("practiceSentence") || undefined,
     };
   }
 
@@ -151,6 +153,9 @@ export function useLiveTutor(): UseLiveTutorResult {
   const inputBufferRef = useRef("");
   const outputBufferRef = useRef("");
   const masteryTimerRef = useRef<number | null>(null);
+  const activeCardRef = useRef<CoachingCard | null>(null);
+  const turnsWithActiveCardRef = useRef(0);
+  const cardShownThisTurnRef = useRef(false);
 
   const traceRef = useRef<SessionTrace | null>(null);
   const sessionStartMsRef = useRef<number>(0);
@@ -215,6 +220,13 @@ export function useLiveTutor(): UseLiveTutorResult {
     },
     []
   );
+
+  const clearActiveCardState = useCallback(() => {
+    activeCardRef.current = null;
+    turnsWithActiveCardRef.current = 0;
+    cardShownThisTurnRef.current = false;
+    setActiveCard(null);
+  }, []);
 
   const cleanupMediaAndSocket = useCallback(() => {
     recorderRef.current?.stop();
@@ -300,6 +312,7 @@ export function useLiveTutor(): UseLiveTutorResult {
         }
         logEvent("server.interrupted");
         playerRef.current?.interrupt();
+        setTutorCaption("");
         if (outputBufferRef.current.trim()) {
           flushTranscriptLine("tutor", outputBufferRef.current);
           outputBufferRef.current = "";
@@ -348,8 +361,11 @@ export function useLiveTutor(): UseLiveTutorResult {
         }
       }
 
-      // Track user speech transcript for session history
+      // Track user speech transcript and clear stale tutor caption once learner starts speaking
       if (sc?.inputTranscription?.text) {
+        if (!outputBufferRef.current.trim()) {
+          setTutorCaption("");
+        }
         inputBufferRef.current += sc.inputTranscription.text;
       }
 
@@ -383,6 +399,21 @@ export function useLiveTutor(): UseLiveTutorResult {
           flushTranscriptLine("tutor", outputBufferRef.current);
           outputBufferRef.current = "";
         }
+
+        // Safeguard: auto-clear an active card if the conversation moved on and the model forgot to clear it
+        if (activeCardRef.current) {
+          if (cardShownThisTurnRef.current) {
+            cardShownThisTurnRef.current = false;
+          } else {
+            turnsWithActiveCardRef.current += 1;
+            if (turnsWithActiveCardRef.current >= MAX_TURNS_BEFORE_AUTO_CLEAR) {
+              logEvent("ui.auto_clear_card", {
+                cardId: activeCardRef.current.id,
+              });
+              clearActiveCardState();
+            }
+          }
+        }
       }
 
       // Non-blocking Gen-UI tool calls (one focused card at a time)
@@ -400,7 +431,7 @@ export function useLiveTutor(): UseLiveTutorResult {
           });
 
           if (fc.name === "clear_coaching_card") {
-            setActiveCard(null);
+            clearActiveCardState();
             setTutorCaption("");
             if (args.mastered !== false) {
               setJustMastered(true);
@@ -432,8 +463,15 @@ export function useLiveTutor(): UseLiveTutorResult {
 
           const card = parseToolCallToCard(fc.name ?? "", args);
           if (card) {
+            activeCardRef.current = card;
+            turnsWithActiveCardRef.current = 0;
+            cardShownThisTurnRef.current = true;
             setActiveCard(card);
-            setSavedCards((prev) => [card, ...prev]);
+            const cardKey = getCardKey(card);
+            setSavedCards((prev) => [
+              card,
+              ...prev.filter((existing) => getCardKey(existing) !== cardKey),
+            ]);
           }
           functionResponses.push({
             id: fc.id,
@@ -441,7 +479,7 @@ export function useLiveTutor(): UseLiveTutorResult {
             response: {
               rendered: Boolean(card),
               instruction: card
-                ? "Card is now visible in center of screen. Briefly acknowledge what the learner meant and warmly invite them to say the target phrase out loud."
+                ? "Card is visible on screen. Briefly acknowledge what the learner meant and invite them to say the target phrase out loud."
                 : "Card could not be rendered; continue the conversation naturally.",
             },
             scheduling: FunctionResponseScheduling.WHEN_IDLE,
@@ -459,7 +497,7 @@ export function useLiveTutor(): UseLiveTutorResult {
         }
       }
     },
-    [flushTranscriptLine, logEvent]
+    [clearActiveCardState, flushTranscriptLine, logEvent]
   );
 
   const startLiveSession = useCallback(async () => {
@@ -467,12 +505,20 @@ export function useLiveTutor(): UseLiveTutorResult {
     setErrorMessage(null);
     setNeedsApiKey(false);
     setTranscript([]);
-    setActiveCard(null);
+    clearActiveCardState();
     setSavedCards([]);
     setTutorCaption("");
     setElapsedSeconds(0);
     inputBufferRef.current = "";
     outputBufferRef.current = "";
+
+    // Unlock playback AudioContext synchronously inside the user click gesture (Safari/iOS)
+    const player = new PcmPlayer((level, speaking) => {
+      setTutorLevel(level);
+      setTutorSpeaking(speaking);
+    });
+    player.unlock();
+    playerRef.current = player;
 
     const startedMs = Date.now();
     sessionStartMsRef.current = startedMs;
@@ -547,8 +593,7 @@ export function useLiveTutor(): UseLiveTutorResult {
       const { res, data } = tokenResult;
 
       if (!res.ok || !data.token) {
-        recorder.stop();
-        recorderRef.current = null;
+        cleanupMediaAndSocket();
         if (data.configured === false) {
           setNeedsApiKey(true);
           flushTrace("error");
@@ -563,14 +608,7 @@ export function useLiveTutor(): UseLiveTutorResult {
         traceRef.current.model = resolvedModel;
       }
 
-      // 3. Prepare 24 kHz PCM player
-      const player = new PcmPlayer((level, speaking) => {
-        setTutorLevel(level);
-        setTutorSpeaking(speaking);
-      });
-      playerRef.current = player;
-
-      // 4. Connect directly from browser to Gemini 4 Live using ephemeral token
+      // 2. Connect directly from browser to Gemini 4 Live using ephemeral token
       const ai = new GoogleGenAI({
         apiKey: data.token,
         httpOptions: { apiVersion: "v1alpha" },
@@ -646,23 +684,29 @@ export function useLiveTutor(): UseLiveTutorResult {
       setErrorMessage(message);
       setStatus("error");
     }
-  }, [cleanupMediaAndSocket, flushTrace, handleServerMessage, logEvent]);
+  }, [
+    cleanupMediaAndSocket,
+    clearActiveCardState,
+    flushTrace,
+    handleServerMessage,
+    logEvent,
+  ]);
 
   const endSession = useCallback(() => {
     logEvent("ui.end_session");
     flushTrace("completed");
     cleanupMediaAndSocket();
-    setActiveCard(null);
+    clearActiveCardState();
     setStatus("summary");
-  }, [cleanupMediaAndSocket, flushTrace, logEvent]);
+  }, [cleanupMediaAndSocket, clearActiveCardState, flushTrace, logEvent]);
 
   const resetToIdle = useCallback(() => {
     cleanupMediaAndSocket();
     setErrorMessage(null);
     setTutorCaption("");
-    setActiveCard(null);
+    clearActiveCardState();
     setStatus("idle");
-  }, [cleanupMediaAndSocket]);
+  }, [cleanupMediaAndSocket, clearActiveCardState]);
 
   const toggleMute = useCallback(() => {
     setMuted((prev) => {
@@ -686,30 +730,10 @@ export function useLiveTutor(): UseLiveTutorResult {
     }
   }, [logEvent, status]);
 
-  const practiceCard = useCallback(
-    (cardId: string, promptText: string) => {
-      logEvent("ui.practice_card", { cardId });
-      setActiveCard((prev) =>
-        prev && prev.id === cardId ? { ...prev, practiced: true } : prev
-      );
-      setSavedCards((prev) =>
-        prev.map((c) => (c.id === cardId ? { ...c, practiced: true } : c))
-      );
-
-      if (status === "live" && sessionRef.current) {
-        sessionRef.current.sendClientContent({
-          turns: [{ role: "user", parts: [{ text: promptText }] }],
-          turnComplete: true,
-        });
-      }
-    },
-    [logEvent, status]
-  );
-
   const dismissCard = useCallback(() => {
-    logEvent("ui.dismiss_card", { cardId: activeCard?.id });
-    setActiveCard(null);
-  }, [activeCard?.id, logEvent]);
+    logEvent("ui.dismiss_card", { cardId: activeCardRef.current?.id });
+    clearActiveCardState();
+  }, [clearActiveCardState, logEvent]);
 
   const copyTrace = useCallback(async (): Promise<boolean> => {
     const trace = traceRef.current;
@@ -744,7 +768,6 @@ export function useLiveTutor(): UseLiveTutorResult {
     resetToIdle,
     toggleMute,
     askForStuckHelp,
-    practiceCard,
     dismissCard,
     copyTrace,
   };

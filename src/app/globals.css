@@ -484,6 +484,7 @@ input {
 
 /* Gen-UI Card (Ultra-Clean Center Focus) */
 .gen-card {
+  position: relative;
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-lg);
@@ -495,6 +496,34 @@ input {
   text-align: center;
   gap: 18px;
   animation: cardFocusEnter 320ms var(--ease-out);
+}
+
+.card-dismiss {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-pill);
+  color: var(--ink-muted);
+  cursor: pointer;
+  opacity: 0.6;
+  transition:
+    opacity 150ms var(--ease-out),
+    background-color 150ms var(--ease-out),
+    color 150ms var(--ease-out);
+}
+
+.card-dismiss:hover,
+.card-dismiss:focus-visible {
+  opacity: 1;
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
 }
 
 /* Grammar Diff */

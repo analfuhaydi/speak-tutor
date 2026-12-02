@@ -58,6 +58,9 @@ export async function POST() {
             ],
             inputAudioTranscription: {},
             outputAudioTranscription: {},
+            contextWindowCompression: {
+              slidingWindow: {},
+            },
           },
         },
         httpOptions: { apiVersion: "v1alpha" },

@@ -3,12 +3,12 @@
 A calm, real-time English speaking tutor powered by **Gemini 4 Live** (`gemini-4-live`), built with Next.js for Saudi learners who already understand English and want a low-pressure space to speak it fluently.
 
 ## Features
-- **Real-time Voice Coaching (`gemini-4-live`)**: Low-latency 16 kHz PCM capture + 24 kHz PCM playback with polite barge-in and seamless Arabic ↔ English code-switching.
-- **Interactive Gen-UI Coaching Rail**: Non-blocking function calls surface quiet visual cards without interrupting your speaking flow:
-  - **Grammar Correction Diff** (with collapsible Arabic explanation and "Try saying it" practice trigger)
+- **Real-time Voice Coaching (`gemini-4-live`)**: Low-latency 40ms 16 kHz PCM capture + 24 kHz PCM playback with polite barge-in, sliding-window context compression for long sessions, and seamless Arabic ↔ English code-switching.
+- **Ultra-Clean Gen-UI Cards**: Non-blocking function calls surface one focused phrase card at a time without interrupting your speaking flow:
+  - **Grammar Correction Diff** (what you said → natural version)
   - **Natural Phrasing Upgrade** (with live Casual / Work register switcher)
   - **Arabic-to-English Rescue** (when you pause or drop a Saudi/Arabic word)
-  - **Pronunciation Tips** (e.g., `/p/` vs `/b/` clarity and word stress)
+  - **Pronunciation Focus** (stress breakdown and short practice sentence)
 
 ## Deploy to Vercel
 

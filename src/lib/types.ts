@@ -65,3 +65,28 @@ export type CoachingCard =
   | PhrasingUpgradeCardData
   | ArabicRescueCardData
   | PronunciationTipCardData;
+
+export interface TraceEvent {
+  t: number; // ms since session start
+  at: string; // ISO timestamp
+  type: string;
+  data?: Record<string, unknown>;
+}
+
+export interface SessionTrace {
+  sessionId: string;
+  model: string;
+  startedAt: string;
+  endedAt?: string;
+  durationMs?: number;
+  outcome: "active" | "completed" | "error";
+  userAgent?: string;
+  metrics: {
+    audioChunksSent: number;
+    audioChunksReceived: number;
+    timeToFirstAudioMs?: number;
+    interruptions: number;
+    toolCalls: number;
+  };
+  events: TraceEvent[];
+}

@@ -377,37 +377,24 @@ input {
   gap: 10px;
 }
 
-.quick-input-form {
-  width: 100%;
-  max-width: 440px;
-  display: flex;
+.btn-trace-copy {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-pill);
-  padding: 6px 6px 6px 16px;
-  box-shadow: var(--shadow-sm);
-}
-
-.quick-input-form input {
-  flex: 1;
+  gap: 6px;
+  align-self: flex-start;
+  background: none;
   border: none;
-  background: transparent;
-  font-size: 0.9rem;
-  outline: none;
-}
-
-.icon-solid-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: none;
-  background: var(--ink-primary);
-  color: var(--ink-inverse);
-  display: grid;
-  place-items: center;
+  padding: 6px 2px;
+  margin-top: 4px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--ink-muted);
   cursor: pointer;
+  transition: color 140ms var(--ease-out);
+}
+
+.btn-trace-copy:hover {
+  color: var(--ink-primary);
 }
 
 .control-dock {
@@ -821,6 +808,9 @@ input {
 
 .summary-actions {
   padding-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .summary-actions .btn-primary {

@@ -9,7 +9,12 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PcmPlayer, PcmRecorder } from "./audio";
 import { GEMINI_LIVE_MODEL } from "./tutor-config";
-import type { CoachingCard, SessionStatus, TranscriptLine } from "./types";
+import type {
+  CoachingCard,
+  SessionStatus,
+  SessionTrace,
+  TranscriptLine,
+} from "./types";
 
 interface UseLiveTutorResult {
   status: SessionStatus;
@@ -24,13 +29,21 @@ interface UseLiveTutorResult {
   tutorCaption: string;
   activeCard: CoachingCard | null;
   savedCards: CoachingCard[];
+  hasTrace: boolean;
   startLiveSession: () => Promise<void>;
   endSession: () => void;
   resetToIdle: () => void;
   toggleMute: () => void;
-  sendTextTurn: (text: string) => void;
+  askForStuckHelp: () => void;
   practiceCard: (cardId: string, promptText: string) => void;
   dismissCard: () => void;
+  copyTrace: () => Promise<boolean>;
+}
+
+declare global {
+  interface Window {
+    __SPEAK_TUTOR_TRACES__?: SessionTrace[];
+  }
 }
 
 function makeId(prefix: string): string {
@@ -128,12 +141,76 @@ export function useLiveTutor(): UseLiveTutorResult {
   const [tutorCaption, setTutorCaption] = useState("");
   const [activeCard, setActiveCard] = useState<CoachingCard | null>(null);
   const [savedCards, setSavedCards] = useState<CoachingCard[]>([]);
+  const [hasTrace, setHasTrace] = useState(false);
 
   const sessionRef = useRef<Session | null>(null);
   const recorderRef = useRef<PcmRecorder | null>(null);
   const playerRef = useRef<PcmPlayer | null>(null);
   const inputBufferRef = useRef("");
   const outputBufferRef = useRef("");
+
+  const traceRef = useRef<SessionTrace | null>(null);
+  const sessionStartMsRef = useRef<number>(0);
+  const traceFlushedRef = useRef<boolean>(false);
+
+  const logEvent = useCallback(
+    (type: string, data?: Record<string, unknown>) => {
+      const trace = traceRef.current;
+      if (!trace) return;
+      const now = Date.now();
+      const entry = {
+        t: Math.max(0, now - sessionStartMsRef.current),
+        at: new Date(now).toISOString(),
+        type,
+        ...(data ? { data } : {}),
+      };
+      trace.events.push(entry);
+      console.debug("[SpeakTutor]", type, data ?? "");
+    },
+    []
+  );
+
+  const flushTrace = useCallback(
+    (outcome: "completed" | "error", useBeacon = false) => {
+      const trace = traceRef.current;
+      if (!trace || traceFlushedRef.current) return;
+      traceFlushedRef.current = true;
+
+      const now = Date.now();
+      trace.outcome = outcome;
+      trace.endedAt = new Date(now).toISOString();
+      trace.durationMs = Math.max(0, now - sessionStartMsRef.current);
+
+      if (typeof window !== "undefined") {
+        window.__SPEAK_TUTOR_TRACES__ = [
+          ...(window.__SPEAK_TUTOR_TRACES__ ?? []).slice(-9),
+          trace,
+        ];
+      }
+
+      const payload = JSON.stringify(trace);
+
+      if (useBeacon && typeof navigator !== "undefined" && navigator.sendBeacon) {
+        try {
+          const blob = new Blob([payload], { type: "application/json" });
+          navigator.sendBeacon("/api/session-trace", blob);
+          return;
+        } catch {
+          // Fallback to fetch
+        }
+      }
+
+      void fetch("/api/session-trace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+        keepalive: true,
+      }).catch(() => {
+        // Never disrupt UX if trace upload fails
+      });
+    },
+    []
+  );
 
   const cleanupMediaAndSocket = useCallback(() => {
     recorderRef.current?.stop();
@@ -158,10 +235,18 @@ export function useLiveTutor(): UseLiveTutorResult {
   }, []);
 
   useEffect(() => {
+    const handleUnload = () => {
+      if (traceRef.current && !traceFlushedRef.current) {
+        logEvent("session.unload");
+        flushTrace("completed", true);
+      }
+    };
+    window.addEventListener("beforeunload", handleUnload);
     return () => {
+      window.removeEventListener("beforeunload", handleUnload);
       cleanupMediaAndSocket();
     };
-  }, [cleanupMediaAndSocket]);
+  }, [cleanupMediaAndSocket, flushTrace, logEvent]);
 
   useEffect(() => {
     if (status !== "live") return;
@@ -175,6 +260,7 @@ export function useLiveTutor(): UseLiveTutorResult {
     (speaker: "user" | "tutor", text: string) => {
       const cleaned = text.trim();
       if (!cleaned) return;
+      logEvent(`transcript.${speaker}`, { text: cleaned });
       setTranscript((prev) => [
         ...prev,
         {
@@ -185,14 +271,24 @@ export function useLiveTutor(): UseLiveTutorResult {
         },
       ]);
     },
-    []
+    [logEvent]
   );
 
   const handleServerMessage = useCallback(
     (message: LiveServerMessage) => {
       const sc = message.serverContent;
 
+      if (message.goAway) {
+        logEvent("server.goAway", {
+          timeLeft: message.goAway.timeLeft ?? null,
+        });
+      }
+
       if (sc?.interrupted) {
+        if (traceRef.current) {
+          traceRef.current.metrics.interruptions += 1;
+        }
+        logEvent("server.interrupted");
         playerRef.current?.interrupt();
         if (outputBufferRef.current.trim()) {
           flushTranscriptLine("tutor", outputBufferRef.current);
@@ -209,7 +305,20 @@ export function useLiveTutor(): UseLiveTutorResult {
             inlineData?.data &&
             inlineData.mimeType?.startsWith("audio/pcm")
           ) {
+            if (traceRef.current) {
+              traceRef.current.metrics.audioChunksReceived += 1;
+              if (traceRef.current.metrics.audioChunksReceived === 1) {
+                const ttfa = Date.now() - sessionStartMsRef.current;
+                traceRef.current.metrics.timeToFirstAudioMs = ttfa;
+                logEvent("audio.first_received", {
+                  timeToFirstAudioMs: ttfa,
+                  mimeType: inlineData.mimeType,
+                });
+              }
+            }
             playerRef.current?.enqueue(inlineData.data);
+          } else if (part.text) {
+            logEvent("server.model_text", { text: part.text });
           }
         }
       }
@@ -230,6 +339,7 @@ export function useLiveTutor(): UseLiveTutorResult {
       }
 
       if (sc?.turnComplete) {
+        logEvent("server.turnComplete");
         if (inputBufferRef.current.trim()) {
           flushTranscriptLine("user", inputBufferRef.current);
           inputBufferRef.current = "";
@@ -244,6 +354,16 @@ export function useLiveTutor(): UseLiveTutorResult {
       if (message.toolCall?.functionCalls?.length) {
         const functionResponses = [];
         for (const fc of message.toolCall.functionCalls) {
+          if (traceRef.current) {
+            traceRef.current.metrics.toolCalls += 1;
+          }
+          const args = (fc.args as Record<string, unknown>) ?? {};
+          logEvent("tool.call", {
+            id: fc.id,
+            name: fc.name,
+            args,
+          });
+
           if (fc.name === "clear_coaching_card") {
             setActiveCard(null);
             functionResponses.push({
@@ -252,13 +372,15 @@ export function useLiveTutor(): UseLiveTutorResult {
               response: { cleared: true },
               scheduling: FunctionResponseScheduling.SILENT,
             });
+            logEvent("tool.response", {
+              id: fc.id,
+              name: fc.name,
+              cleared: true,
+            });
             continue;
           }
 
-          const card = parseToolCallToCard(
-            fc.name ?? "",
-            (fc.args as Record<string, unknown>) ?? {}
-          );
+          const card = parseToolCallToCard(fc.name ?? "", args);
           if (card) {
             setActiveCard(card);
             setSavedCards((prev) => [card, ...prev]);
@@ -269,6 +391,11 @@ export function useLiveTutor(): UseLiveTutorResult {
             response: { rendered: Boolean(card) },
             scheduling: FunctionResponseScheduling.SILENT,
           });
+          logEvent("tool.response", {
+            id: fc.id,
+            name: fc.name,
+            rendered: Boolean(card),
+          });
         }
 
         if (sessionRef.current && functionResponses.length > 0) {
@@ -276,7 +403,7 @@ export function useLiveTutor(): UseLiveTutorResult {
         }
       }
     },
-    [flushTranscriptLine]
+    [flushTranscriptLine, logEvent]
   );
 
   const startLiveSession = useCallback(async () => {
@@ -290,6 +417,27 @@ export function useLiveTutor(): UseLiveTutorResult {
     setElapsedSeconds(0);
     inputBufferRef.current = "";
     outputBufferRef.current = "";
+
+    const startedMs = Date.now();
+    sessionStartMsRef.current = startedMs;
+    traceFlushedRef.current = false;
+    traceRef.current = {
+      sessionId: makeId("sess"),
+      model: GEMINI_LIVE_MODEL,
+      startedAt: new Date(startedMs).toISOString(),
+      outcome: "active",
+      userAgent:
+        typeof navigator !== "undefined" ? navigator.userAgent : undefined,
+      metrics: {
+        audioChunksSent: 0,
+        audioChunksReceived: 0,
+        interruptions: 0,
+        toolCalls: 0,
+      },
+      events: [],
+    };
+    setHasTrace(true);
+    logEvent("session.start", { model: GEMINI_LIVE_MODEL });
     setStatus("connecting");
 
     try {
@@ -298,6 +446,12 @@ export function useLiveTutor(): UseLiveTutorResult {
       await recorder.start((base64Pcm, level) => {
         setUserLevel(level);
         if (base64Pcm && sessionRef.current) {
+          if (traceRef.current) {
+            traceRef.current.metrics.audioChunksSent += 1;
+            if (traceRef.current.metrics.audioChunksSent === 1) {
+              logEvent("audio.first_sent");
+            }
+          }
           sessionRef.current.sendRealtimeInput({
             audio: {
               data: base64Pcm,
@@ -307,8 +461,10 @@ export function useLiveTutor(): UseLiveTutorResult {
         }
       });
       recorderRef.current = recorder;
+      logEvent("mic.ready");
 
       // 2. Mint single-use ephemeral token from Next.js server
+      const tokenStart = Date.now();
       const res = await fetch("/api/live-token", {
         method: "POST",
       });
@@ -320,11 +476,20 @@ export function useLiveTutor(): UseLiveTutorResult {
         error?: string;
       };
 
+      logEvent("token.response", {
+        status: res.status,
+        ok: res.ok,
+        configured: data.configured,
+        latencyMs: Date.now() - tokenStart,
+        error: data.error,
+      });
+
       if (!res.ok || !data.token) {
         recorder.stop();
         recorderRef.current = null;
         if (data.configured === false) {
           setNeedsApiKey(true);
+          flushTrace("error");
           setStatus("idle");
           return;
         }
@@ -344,24 +509,37 @@ export function useLiveTutor(): UseLiveTutorResult {
         httpOptions: { apiVersion: "v1alpha" },
       });
 
+      const wsStart = Date.now();
       const session = await ai.live.connect({
         model: data.model || GEMINI_LIVE_MODEL,
         callbacks: {
           onopen: () => {
+            logEvent("ws.open", { latencyMs: Date.now() - wsStart });
             setStatus("live");
           },
           onmessage: (msg) => {
             handleServerMessage(msg);
           },
           onerror: (event) => {
+            logEvent("ws.error", {
+              message:
+                event instanceof ErrorEvent ? event.message : "WebSocket error",
+            });
             console.error("Gemini Live socket error:", event);
             setErrorMessage(
               "Connection interrupted. You can restart anytime."
             );
+            flushTrace("error");
             cleanupMediaAndSocket();
             setStatus("error");
           },
-          onclose: () => {
+          onclose: (event) => {
+            logEvent("ws.close", {
+              code: event?.code,
+              reason: event?.reason,
+              wasClean: event?.wasClean,
+            });
+            flushTrace(event?.wasClean === false ? "error" : "completed");
             setStatus((prev) => (prev === "live" ? "summary" : prev));
           },
         },
@@ -370,6 +548,7 @@ export function useLiveTutor(): UseLiveTutorResult {
       sessionRef.current = session;
 
       // Nudge the tutor to greet the learner first so they don't face awkward silence
+      logEvent("client.greeting_nudge");
       session.sendClientContent({
         turns: [
           {
@@ -391,16 +570,23 @@ export function useLiveTutor(): UseLiveTutorResult {
           : err instanceof Error
             ? err.message
             : "Something went wrong starting your session.";
+      logEvent("session.error", {
+        name: err instanceof Error ? err.name : "UnknownError",
+        message,
+      });
+      flushTrace("error");
       setErrorMessage(message);
       setStatus("error");
     }
-  }, [cleanupMediaAndSocket, handleServerMessage]);
+  }, [cleanupMediaAndSocket, flushTrace, handleServerMessage, logEvent]);
 
   const endSession = useCallback(() => {
+    logEvent("ui.end_session");
+    flushTrace("completed");
     cleanupMediaAndSocket();
     setActiveCard(null);
     setStatus("summary");
-  }, [cleanupMediaAndSocket]);
+  }, [cleanupMediaAndSocket, flushTrace, logEvent]);
 
   const resetToIdle = useCallback(() => {
     cleanupMediaAndSocket();
@@ -413,31 +599,28 @@ export function useLiveTutor(): UseLiveTutorResult {
   const toggleMute = useCallback(() => {
     setMuted((prev) => {
       const next = !prev;
+      logEvent("ui.mute", { muted: next });
       recorderRef.current?.setMuted(next);
       if (next) setUserLevel(0);
       return next;
     });
-  }, []);
+  }, [logEvent]);
 
-  const sendTextTurn = useCallback(
-    (text: string) => {
-      const cleaned = text.trim();
-      if (!cleaned) return;
-
-      flushTranscriptLine("user", cleaned);
-
-      if (status === "live" && sessionRef.current) {
-        sessionRef.current.sendClientContent({
-          turns: [{ role: "user", parts: [{ text: cleaned }] }],
-          turnComplete: true,
-        });
-      }
-    },
-    [flushTranscriptLine, status]
-  );
+  const askForStuckHelp = useCallback(() => {
+    const prompt =
+      "I'm a bit stuck on what to say next. Can you give me a simple prompt or helpful phrase?";
+    logEvent("ui.stuck");
+    if (status === "live" && sessionRef.current) {
+      sessionRef.current.sendClientContent({
+        turns: [{ role: "user", parts: [{ text: prompt }] }],
+        turnComplete: true,
+      });
+    }
+  }, [logEvent, status]);
 
   const practiceCard = useCallback(
     (cardId: string, promptText: string) => {
+      logEvent("ui.practice_card", { cardId });
       setActiveCard((prev) =>
         prev && prev.id === cardId ? { ...prev, practiced: true } : prev
       );
@@ -452,11 +635,25 @@ export function useLiveTutor(): UseLiveTutorResult {
         });
       }
     },
-    [status]
+    [logEvent, status]
   );
 
   const dismissCard = useCallback(() => {
+    logEvent("ui.dismiss_card", { cardId: activeCard?.id });
     setActiveCard(null);
+  }, [activeCard?.id, logEvent]);
+
+  const copyTrace = useCallback(async (): Promise<boolean> => {
+    const trace = traceRef.current;
+    if (!trace || typeof navigator === "undefined" || !navigator.clipboard) {
+      return false;
+    }
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(trace, null, 2));
+      return true;
+    } catch {
+      return false;
+    }
   }, []);
 
   return {
@@ -472,12 +669,14 @@ export function useLiveTutor(): UseLiveTutorResult {
     tutorCaption,
     activeCard,
     savedCards,
+    hasTrace,
     startLiveSession,
     endSession,
     resetToIdle,
     toggleMute,
-    sendTextTurn,
+    askForStuckHelp,
     practiceCard,
     dismissCard,
+    copyTrace,
   };
 }

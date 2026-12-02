@@ -1,14 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import {
-  HelpCircle,
-  Keyboard,
-  Mic,
-  MicOff,
-  PhoneOff,
-  Send,
-} from "lucide-react";
+import { useState } from "react";
+import { Check, Copy, HelpCircle, Mic, MicOff, PhoneOff } from "lucide-react";
 import { useLiveTutor } from "@/lib/use-live-tutor";
 import { GenUiCard } from "./GenUiCard";
 import { SessionSummary } from "./SessionSummary";
@@ -23,26 +16,19 @@ function formatClock(seconds: number): string {
 }
 
 export function SpeakTutorApp() {
-  const [showTextInput, setShowTextInput] = useState(false);
-  const [draftText, setDraftText] = useState("");
-
+  const [copiedErrorTrace, setCopiedErrorTrace] = useState(false);
   const tutor = useLiveTutor();
 
   const isSessionActive =
     tutor.status === "connecting" || tutor.status === "live";
   const hasCard = Boolean(tutor.activeCard);
 
-  const handleTextSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!draftText.trim()) return;
-    tutor.sendTextTurn(draftText);
-    setDraftText("");
-  };
-
-  const handleStuckHelp = () => {
-    tutor.sendTextTurn(
-      "I'm a bit stuck on what to say next. Can you give me a simple prompt or helpful phrase?"
-    );
+  const handleCopyErrorTrace = async () => {
+    const ok = await tutor.copyTrace();
+    if (ok) {
+      setCopiedErrorTrace(true);
+      window.setTimeout(() => setCopiedErrorTrace(false), 2000);
+    }
   };
 
   return (
@@ -93,6 +79,18 @@ export function SpeakTutorApp() {
               <div className="notice-box" role="alert">
                 <p className="notice-title">Session paused</p>
                 <p className="notice-body">{tutor.errorMessage}</p>
+                {tutor.hasTrace && (
+                  <button
+                    type="button"
+                    className="btn-trace-copy"
+                    onClick={() => void handleCopyErrorTrace()}
+                  >
+                    {copiedErrorTrace ? <Check size={13} /> : <Copy size={13} />}
+                    <span>
+                      {copiedErrorTrace ? "Trace copied" : "Copy call trace"}
+                    </span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -143,26 +141,6 @@ export function SpeakTutorApp() {
             )}
 
             <div className="controls-dock-wrap">
-              {showTextInput && (
-                <form className="quick-input-form" onSubmit={handleTextSubmit}>
-                  <input
-                    id="input-text-turn"
-                    type="text"
-                    value={draftText}
-                    onChange={(e) => setDraftText(e.target.value)}
-                    placeholder="Type in English or Arabic..."
-                    autoFocus
-                  />
-                  <button
-                    type="submit"
-                    className="icon-solid-btn"
-                    aria-label="Send message"
-                  >
-                    <Send size={15} />
-                  </button>
-                </form>
-              )}
-
               <div className="control-dock">
                 <button
                   id="btn-toggle-mute"
@@ -181,21 +159,10 @@ export function SpeakTutorApp() {
                   id="btn-stuck-help"
                   type="button"
                   className="dock-btn"
-                  onClick={handleStuckHelp}
+                  onClick={tutor.askForStuckHelp}
                 >
                   <HelpCircle size={18} />
                   <span>Stuck</span>
-                </button>
-
-                <button
-                  id="btn-toggle-keyboard"
-                  type="button"
-                  className={`dock-btn ${showTextInput ? "is-active" : ""}`}
-                  onClick={() => setShowTextInput((prev) => !prev)}
-                  aria-label="Toggle text input"
-                >
-                  <Keyboard size={18} />
-                  <span>Type</span>
                 </button>
 
                 <button
@@ -219,6 +186,8 @@ export function SpeakTutorApp() {
             turnCount={
               tutor.transcript.filter((line) => line.speaker === "user").length
             }
+            hasTrace={tutor.hasTrace}
+            onCopyTrace={tutor.copyTrace}
             onStartNew={tutor.resetToIdle}
           />
         )}

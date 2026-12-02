@@ -1,12 +1,15 @@
 "use client";
 
-import { RotateCcw } from "lucide-react";
+import { useState } from "react";
+import { Check, Copy, RotateCcw } from "lucide-react";
 import type { CoachingCard } from "@/lib/types";
 
 interface SessionSummaryProps {
   elapsedSeconds: number;
   cards: CoachingCard[];
   turnCount: number;
+  hasTrace: boolean;
+  onCopyTrace: () => Promise<boolean>;
   onStartNew: () => void;
 }
 
@@ -21,8 +24,20 @@ export function SessionSummary({
   elapsedSeconds,
   cards,
   turnCount,
+  hasTrace,
+  onCopyTrace,
   onStartNew,
 }: SessionSummaryProps) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    const ok = await onCopyTrace();
+    if (ok) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
   return (
     <section className="summary-shell" aria-label="Session recap">
       <div className="summary-head">
@@ -100,6 +115,18 @@ export function SessionSummary({
           <RotateCcw size={16} />
           <span>Start another session</span>
         </button>
+
+        {hasTrace && (
+          <button
+            id="btn-copy-trace"
+            type="button"
+            className="btn-trace-copy"
+            onClick={() => void handleCopy()}
+          >
+            {copied ? <Check size={13} /> : <Copy size={13} />}
+            <span>{copied ? "Call trace copied" : "Copy call trace"}</span>
+          </button>
+        )}
       </div>
     </section>
   );

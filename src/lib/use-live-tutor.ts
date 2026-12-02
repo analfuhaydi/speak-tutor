@@ -366,16 +366,22 @@ export function useLiveTutor(): UseLiveTutorResult {
 
           if (fc.name === "clear_coaching_card") {
             setActiveCard(null);
+            setTutorCaption("");
             functionResponses.push({
               id: fc.id,
               name: fc.name,
-              response: { cleared: true },
-              scheduling: FunctionResponseScheduling.SILENT,
+              response: {
+                cleared: true,
+                instruction:
+                  "Card cleared. Briefly praise the learner and ask the next natural conversation question out loud.",
+              },
+              scheduling: FunctionResponseScheduling.WHEN_IDLE,
             });
             logEvent("tool.response", {
               id: fc.id,
               name: fc.name,
               cleared: true,
+              scheduling: "WHEN_IDLE",
             });
             continue;
           }
@@ -388,13 +394,19 @@ export function useLiveTutor(): UseLiveTutorResult {
           functionResponses.push({
             id: fc.id,
             name: fc.name,
-            response: { rendered: Boolean(card) },
-            scheduling: FunctionResponseScheduling.SILENT,
+            response: {
+              rendered: Boolean(card),
+              instruction: card
+                ? "Card is now visible in center of screen. Briefly acknowledge what the learner meant and warmly invite them to say the target phrase out loud."
+                : "Card could not be rendered; continue the conversation naturally.",
+            },
+            scheduling: FunctionResponseScheduling.WHEN_IDLE,
           });
           logEvent("tool.response", {
             id: fc.id,
             name: fc.name,
             rendered: Boolean(card),
+            scheduling: "WHEN_IDLE",
           });
         }
 
@@ -441,48 +453,52 @@ export function useLiveTutor(): UseLiveTutorResult {
     setStatus("connecting");
 
     try {
-      // 1. Request microphone permission BEFORE minting short-lived token
+      // 1. Initialize microphone AND mint ephemeral token in parallel to minimize startup latency
       const recorder = new PcmRecorder();
-      await recorder.start((base64Pcm, level) => {
-        setUserLevel(level);
-        if (base64Pcm && sessionRef.current) {
-          if (traceRef.current) {
-            traceRef.current.metrics.audioChunksSent += 1;
-            if (traceRef.current.metrics.audioChunksSent === 1) {
-              logEvent("audio.first_sent");
-            }
-          }
-          sessionRef.current.sendRealtimeInput({
-            audio: {
-              data: base64Pcm,
-              mimeType: "audio/pcm;rate=16000",
-            },
-          });
-        }
-      });
       recorderRef.current = recorder;
-      logEvent("mic.ready");
 
-      // 2. Mint single-use ephemeral token from Next.js server
       const tokenStart = Date.now();
-      const res = await fetch("/api/live-token", {
-        method: "POST",
-      });
+      const [, tokenResult] = await Promise.all([
+        recorder
+          .start((base64Pcm, level) => {
+            setUserLevel(level);
+            if (base64Pcm && sessionRef.current) {
+              if (traceRef.current) {
+                traceRef.current.metrics.audioChunksSent += 1;
+                if (traceRef.current.metrics.audioChunksSent === 1) {
+                  logEvent("audio.first_sent");
+                }
+              }
+              sessionRef.current.sendRealtimeInput({
+                audio: {
+                  data: base64Pcm,
+                  mimeType: "audio/pcm;rate=16000",
+                },
+              });
+            }
+          })
+          .then(() => {
+            logEvent("mic.ready");
+          }),
+        fetch("/api/live-token", { method: "POST" }).then(async (res) => {
+          const data = (await res.json()) as {
+            configured?: boolean;
+            token?: string;
+            model?: string;
+            error?: string;
+          };
+          logEvent("token.response", {
+            status: res.status,
+            ok: res.ok,
+            configured: data.configured,
+            latencyMs: Date.now() - tokenStart,
+            error: data.error,
+          });
+          return { res, data };
+        }),
+      ]);
 
-      const data = (await res.json()) as {
-        configured?: boolean;
-        token?: string;
-        model?: string;
-        error?: string;
-      };
-
-      logEvent("token.response", {
-        status: res.status,
-        ok: res.ok,
-        configured: data.configured,
-        latencyMs: Date.now() - tokenStart,
-        error: data.error,
-      });
+      const { res, data } = tokenResult;
 
       if (!res.ok || !data.token) {
         recorder.stop();

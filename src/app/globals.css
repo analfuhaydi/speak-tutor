@@ -459,103 +459,58 @@ input {
   border-color: #2b2b29;
 }
 
-/* Gen-UI Card (Center Focus) */
+/* Gen-UI Card (Ultra-Clean Center Focus) */
 .gen-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-lg);
-  padding: 24px;
+  padding: 36px 28px;
   box-shadow: var(--shadow-md);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  align-items: center;
+  text-align: center;
+  gap: 18px;
   animation: cardFocusEnter 320ms var(--ease-out);
-}
-
-.gen-card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.gen-card-header-right {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.gen-card-tag {
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ink-secondary);
-  background: var(--bg-subtle);
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
-}
-
-.icon-ghost-btn {
-  background: none;
-  border: none;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: var(--ink-muted);
-  cursor: pointer;
-  transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
-}
-
-.icon-ghost-btn:hover {
-  background: var(--bg-subtle);
-  color: var(--ink-primary);
 }
 
 /* Grammar Diff */
 .grammar-diff {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  gap: 12px;
 }
 
 .grammar-before {
-  font-size: 0.98rem;
+  font-size: 1.02rem;
   color: var(--ink-muted);
   text-decoration: line-through;
   text-decoration-color: var(--border-strong);
   line-height: 1.5;
 }
 
-.grammar-arrow {
-  color: var(--ink-muted);
-  display: flex;
-  align-items: center;
-}
-
 .grammar-after {
-  font-size: 1.22rem;
+  font-size: 1.45rem;
   font-weight: 600;
   color: var(--ink-primary);
-  letter-spacing: -0.02em;
-  line-height: 1.45;
+  letter-spacing: -0.025em;
+  line-height: 1.35;
 }
 
 /* Phrasing Upgrade */
 .register-toggle {
   display: inline-flex;
   background: var(--bg-subtle);
-  padding: 2px;
+  padding: 3px;
   border-radius: var(--radius-pill);
 }
 
 .register-toggle button {
   background: transparent;
   border: none;
-  padding: 4px 11px;
-  font-size: 0.76rem;
+  padding: 5px 14px;
+  font-size: 0.78rem;
   font-weight: 500;
   color: var(--ink-secondary);
   border-radius: var(--radius-pill);
@@ -568,153 +523,63 @@ input {
   box-shadow: var(--shadow-xs);
 }
 
-.upgrade-original {
-  font-size: 0.88rem;
-  color: var(--ink-muted);
-}
-
 .upgrade-target {
-  font-size: 1.18rem;
+  font-size: 1.35rem;
   font-weight: 600;
   color: var(--ink-primary);
-  line-height: 1.45;
-  letter-spacing: -0.018em;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
 }
 
 /* Arabic Rescue */
 .rescue-pair {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
 }
 
 .rescue-arabic {
-  font-size: 1rem;
-  color: var(--ink-secondary);
-}
-
-.rescue-english {
-  font-size: 1.26rem;
-  font-weight: 600;
-  color: var(--ink-primary);
-  letter-spacing: -0.02em;
-}
-
-.rescue-phonetic {
-  font-size: 0.84rem;
+  font-size: 1.05rem;
   color: var(--ink-muted);
 }
 
-.rescue-examples {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 2px;
+.rescue-english {
+  font-size: 1.45rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  letter-spacing: -0.025em;
 }
 
-.rescue-examples li {
-  font-size: 0.9rem;
-  line-height: 1.5;
-  color: var(--ink-secondary);
-  padding-left: 12px;
-  border-left: 2px solid var(--border-hairline);
+.rescue-phonetic {
+  font-size: 0.86rem;
+  color: var(--ink-muted);
 }
 
 /* Pronunciation */
 .pron-head {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
 }
 
 .pron-word {
-  font-size: 1.24rem;
+  font-size: 1.45rem;
   font-weight: 600;
   color: var(--ink-primary);
+  letter-spacing: -0.025em;
 }
 
 .pron-phonetic {
-  font-size: 0.86rem;
+  font-size: 0.88rem;
   color: var(--ink-muted);
 }
 
 .pron-sentence {
-  font-size: 0.92rem;
-  color: var(--ink-primary);
-  background: var(--bg-canvas);
-  border-radius: var(--radius-sm);
-  padding: 12px 14px;
-  line-height: 1.5;
-}
-
-/* Shared Card Text & Actions */
-.gen-card-note {
-  font-size: 0.9rem;
-  line-height: 1.55;
+  font-size: 0.98rem;
   color: var(--ink-secondary);
-}
-
-.gen-card-arabic {
-  font-size: 0.92rem;
-  line-height: 1.65;
-  color: var(--ink-primary);
-  background: var(--bg-canvas);
-  border-radius: var(--radius-sm);
-  padding: 11px 14px;
-}
-
-.gen-card-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-top: 4px;
-}
-
-.card-action-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  background: var(--bg-canvas);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-pill);
-  padding: 9px 16px;
-  font-size: 0.85rem;
-  font-weight: 500;
-  color: var(--ink-primary);
-  cursor: pointer;
-  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
-}
-
-.card-action-primary:hover {
-  background: var(--bg-subtle);
-  border-color: var(--ink-primary);
-}
-
-.card-action-primary.is-done {
-  background: var(--ink-primary);
-  border-color: var(--ink-primary);
-  color: var(--ink-inverse);
-}
-
-.card-action-subtle {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  background: none;
-  border: none;
-  font-size: 0.84rem;
-  color: var(--ink-muted);
-  cursor: pointer;
-  padding: 7px 9px;
-  border-radius: var(--radius-sm);
-}
-
-.card-action-subtle:hover {
-  color: var(--ink-primary);
-  background: var(--bg-subtle);
+  line-height: 1.5;
 }
 
 /* Post-Session Summary */

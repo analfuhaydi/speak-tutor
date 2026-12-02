@@ -127,11 +127,7 @@ export function SpeakTutorApp() {
 
             {hasCard && tutor.activeCard ? (
               <div className="center-card-slot">
-                <GenUiCard
-                  card={tutor.activeCard}
-                  onPractice={tutor.practiceCard}
-                  onDismiss={() => tutor.dismissCard()}
-                />
+                <GenUiCard card={tutor.activeCard} />
               </div>
             ) : (
               <div className="tutor-transcript" aria-live="polite">

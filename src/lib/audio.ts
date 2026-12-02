@@ -1,5 +1,5 @@
 /**
- * Browser audio utilities for Gemini 3.8 Live API:
+ * Browser audio utilities for Gemini 4 Live API:
  * - PcmRecorder: captures microphone at 16 kHz, 16-bit mono PCM via AudioWorklet.
  * - PcmPlayer: plays incoming 24 kHz, 16-bit mono PCM chunks smoothly with barge-in support.
  */

@@ -85,6 +85,7 @@ export interface SessionTrace {
     audioChunksSent: number;
     audioChunksReceived: number;
     timeToFirstAudioMs?: number;
+    greetingToFirstAudioMs?: number;
     interruptions: number;
     toolCalls: number;
   };

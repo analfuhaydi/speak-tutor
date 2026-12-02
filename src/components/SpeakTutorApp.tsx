@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Check, Copy, HelpCircle, Mic, MicOff, PhoneOff } from "lucide-react";
+import { GEMINI_LIVE_MODEL } from "@/lib/tutor-config";
 import { useLiveTutor } from "@/lib/use-live-tutor";
 import { GenUiCard } from "./GenUiCard";
 import { SawtMascot } from "./SawtMascot";
@@ -78,7 +79,7 @@ export function SpeakTutorApp() {
                 <p className="notice-title">Voice service not configured</p>
                 <p className="notice-body">
                   Set <code>GEMINI_API_KEY</code> in your environment variables
-                  to connect to <code>gemini-3.8-live</code>.
+                  to connect to <code>{GEMINI_LIVE_MODEL}</code>.
                 </p>
               </div>
             )}

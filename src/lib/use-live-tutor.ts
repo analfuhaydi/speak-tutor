@@ -154,6 +154,7 @@ export function useLiveTutor(): UseLiveTutorResult {
 
   const traceRef = useRef<SessionTrace | null>(null);
   const sessionStartMsRef = useRef<number>(0);
+  const greetingSentMsRef = useRef<number>(0);
   const traceFlushedRef = useRef<boolean>(false);
 
   const logEvent = useCallback(
@@ -287,6 +288,12 @@ export function useLiveTutor(): UseLiveTutorResult {
         });
       }
 
+      if (message.toolCallCancellation?.ids?.length) {
+        logEvent("server.toolCallCancellation", {
+          ids: message.toolCallCancellation.ids,
+        });
+      }
+
       if (sc?.interrupted) {
         if (traceRef.current) {
           traceRef.current.metrics.interruptions += 1;
@@ -311,17 +318,32 @@ export function useLiveTutor(): UseLiveTutorResult {
             if (traceRef.current) {
               traceRef.current.metrics.audioChunksReceived += 1;
               if (traceRef.current.metrics.audioChunksReceived === 1) {
-                const ttfa = Date.now() - sessionStartMsRef.current;
+                const now = Date.now();
+                const ttfa = now - sessionStartMsRef.current;
+                const greetingTtfa =
+                  greetingSentMsRef.current > 0
+                    ? Math.max(0, now - greetingSentMsRef.current)
+                    : undefined;
                 traceRef.current.metrics.timeToFirstAudioMs = ttfa;
+                if (greetingTtfa !== undefined) {
+                  traceRef.current.metrics.greetingToFirstAudioMs =
+                    greetingTtfa;
+                }
                 logEvent("audio.first_received", {
                   timeToFirstAudioMs: ttfa,
+                  ...(greetingTtfa !== undefined
+                    ? { greetingToFirstAudioMs: greetingTtfa }
+                    : {}),
                   mimeType: inlineData.mimeType,
                 });
               }
             }
             playerRef.current?.enqueue(inlineData.data);
           } else if (part.text) {
-            logEvent("server.model_text", { text: part.text });
+            logEvent("server.model_text", {
+              text: part.text,
+              ...(part.thought ? { thought: true } : {}),
+            });
           }
         }
       }
@@ -342,7 +364,17 @@ export function useLiveTutor(): UseLiveTutorResult {
       }
 
       if (sc?.turnComplete) {
-        logEvent("server.turnComplete");
+        const turnMeta: Record<string, unknown> = {};
+        if (sc.interactionStatus) {
+          turnMeta.interactionStatus = sc.interactionStatus;
+        }
+        if (sc.turnCompleteReason) {
+          turnMeta.turnCompleteReason = sc.turnCompleteReason;
+        }
+        logEvent(
+          "server.turnComplete",
+          Object.keys(turnMeta).length > 0 ? turnMeta : undefined
+        );
         if (inputBufferRef.current.trim()) {
           flushTranscriptLine("user", inputBufferRef.current);
           inputBufferRef.current = "";
@@ -444,6 +476,7 @@ export function useLiveTutor(): UseLiveTutorResult {
 
     const startedMs = Date.now();
     sessionStartMsRef.current = startedMs;
+    greetingSentMsRef.current = 0;
     traceFlushedRef.current = false;
     traceRef.current = {
       sessionId: makeId("sess"),
@@ -503,6 +536,7 @@ export function useLiveTutor(): UseLiveTutorResult {
             status: res.status,
             ok: res.ok,
             configured: data.configured,
+            model: data.model,
             latencyMs: Date.now() - tokenStart,
             error: data.error,
           });
@@ -524,6 +558,11 @@ export function useLiveTutor(): UseLiveTutorResult {
         throw new Error(data.error || "Could not initialize live session.");
       }
 
+      const resolvedModel = data.model || GEMINI_LIVE_MODEL;
+      if (traceRef.current) {
+        traceRef.current.model = resolvedModel;
+      }
+
       // 3. Prepare 24 kHz PCM player
       const player = new PcmPlayer((level, speaking) => {
         setTutorLevel(level);
@@ -531,7 +570,7 @@ export function useLiveTutor(): UseLiveTutorResult {
       });
       playerRef.current = player;
 
-      // 4. Connect directly from browser to Gemini 3.8 Live using ephemeral token
+      // 4. Connect directly from browser to Gemini 4 Live using ephemeral token
       const ai = new GoogleGenAI({
         apiKey: data.token,
         httpOptions: { apiVersion: "v1alpha" },
@@ -539,7 +578,7 @@ export function useLiveTutor(): UseLiveTutorResult {
 
       const wsStart = Date.now();
       const session = await ai.live.connect({
-        model: data.model || GEMINI_LIVE_MODEL,
+        model: resolvedModel,
         callbacks: {
           onopen: () => {
             logEvent("ws.open", { latencyMs: Date.now() - wsStart });
@@ -576,6 +615,7 @@ export function useLiveTutor(): UseLiveTutorResult {
       sessionRef.current = session;
 
       // Nudge the tutor to greet the learner first so they don't face awkward silence
+      greetingSentMsRef.current = Date.now();
       logEvent("client.greeting_nudge");
       session.sendClientContent({
         turns: [

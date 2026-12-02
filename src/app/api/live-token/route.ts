@@ -86,7 +86,7 @@ export async function POST() {
       {
         configured: true,
         error:
-          "Could not start a Gemini 3.8 Live session. Please verify your GEMINI_API_KEY and Live API access.",
+          "Could not start a Gemini 4 Live session. Please verify your GEMINI_API_KEY and Live API access.",
       },
       {
         status: 500,

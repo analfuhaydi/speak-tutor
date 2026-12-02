@@ -19,7 +19,7 @@ const ibmPlexArabic = IBM_Plex_Sans_Arabic({
 export const metadata: Metadata = {
   title: "Speak Tutor — Calm English Speaking Practice",
   description:
-    "Real-time English speaking tutor powered by Gemini 3.8 Live, designed for Saudi learners with quiet interactive grammar and phrasing coaching.",
+    "Real-time English speaking tutor powered by Gemini 4 Live, designed for Saudi learners with quiet interactive grammar and phrasing coaching.",
 };
 
 export default function RootLayout({

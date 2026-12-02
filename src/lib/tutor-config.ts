@@ -4,7 +4,7 @@ import {
   type FunctionDeclaration,
 } from "@google/genai";
 
-export const GEMINI_LIVE_MODEL = "gemini-3.8-live";
+export const GEMINI_LIVE_MODEL = "gemini-4-live";
 
 export function buildTutorSystemInstruction(): string {
   return `You are Speak Tutor, a warm, calm, modern English speaking coach designed specifically for Saudi learners who already understand English well (from reading, media, and work) but feel hesitant or get stuck when speaking out loud.

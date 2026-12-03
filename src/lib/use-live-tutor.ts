@@ -160,7 +160,7 @@ export function useLiveTutor(): UseLiveTutorResult {
   const turnsWithActiveCardRef = useRef(0);
   const cardShownThisTurnRef = useRef(false);
   const turnHadAudioRef = useRef(false);
-  const clearedCardThisTurnRef = useRef(false);
+  const toolOnlyKindRef = useRef<"card" | "clear" | null>(null);
 
   const traceRef = useRef<SessionTrace | null>(null);
   const sessionStartMsRef = useRef<number>(0);
@@ -429,23 +429,24 @@ export function useLiveTutor(): UseLiveTutorResult {
           }
         }
 
-        // Safeguard: if the model cleared the card and ended its turn silently, prompt it to speak
-        const needsSpokenFollowUp =
-          clearedCardThisTurnRef.current && !turnHadAudioRef.current;
-        clearedCardThisTurnRef.current = false;
+        // Safeguard: if the model called a silent tool and ended its turn without speaking, prompt it to speak
+        const silentToolKind = !turnHadAudioRef.current
+          ? toolOnlyKindRef.current
+          : null;
+        toolOnlyKindRef.current = null;
         turnHadAudioRef.current = false;
 
-        if (needsSpokenFollowUp && sessionRef.current) {
-          logEvent("client.silent_clear_nudge");
+        if (silentToolKind && sessionRef.current) {
+          logEvent("client.silent_tool_nudge", { kind: silentToolKind });
+          const nudgeText =
+            silentToolKind === "card"
+              ? "Briefly note why that phrasing is stronger in one short sentence and invite me to say it out loud."
+              : "Briefly acknowledge that delivery and ask your next follow-up question.";
           sessionRef.current.sendClientContent({
             turns: [
               {
                 role: "user",
-                parts: [
-                  {
-                    text: "Briefly acknowledge that delivery and ask your next follow-up question.",
-                  },
-                ],
+                parts: [{ text: nudgeText }],
               },
             ],
             turnComplete: true,
@@ -473,7 +474,7 @@ export function useLiveTutor(): UseLiveTutorResult {
             const nextStep = Number.isFinite(rawStep)
               ? Math.min(4, Math.max(1, Math.round(rawStep)))
               : 1;
-            clearedCardThisTurnRef.current = true;
+            if (!toolOnlyKindRef.current) toolOnlyKindRef.current = "clear";
             setStructureStep(nextStep);
             functionResponses.push({
               id: fc.id,
@@ -491,7 +492,7 @@ export function useLiveTutor(): UseLiveTutorResult {
           }
 
           if (fc.name === "clear_coaching_card") {
-            clearedCardThisTurnRef.current = true;
+            toolOnlyKindRef.current = "clear";
             clearActiveCardState();
             setTutorCaption("");
             if (args.mastered !== false) {
@@ -520,6 +521,7 @@ export function useLiveTutor(): UseLiveTutorResult {
 
           const card = parseToolCallToCard(fc.name ?? "", args);
           if (card) {
+            toolOnlyKindRef.current = "card";
             activeCardRef.current = card;
             turnsWithActiveCardRef.current = 0;
             cardShownThisTurnRef.current = true;
@@ -566,7 +568,7 @@ export function useLiveTutor(): UseLiveTutorResult {
     inputBufferRef.current = "";
     outputBufferRef.current = "";
     turnHadAudioRef.current = false;
-    clearedCardThisTurnRef.current = false;
+    toolOnlyKindRef.current = null;
 
     const attemptId = ++attemptIdRef.current;
 

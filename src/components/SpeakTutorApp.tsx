@@ -29,7 +29,7 @@ const MIC_BAR_WEIGHTS = [0.45, 0.85, 1, 0.8, 0.45];
 
 export function SpeakTutorApp() {
   const [selectedScenario, setSelectedScenario] =
-    useState<PracticeScenarioId>("free_talk");
+    useState<PracticeScenarioId>("pitch");
   const [copiedErrorTrace, setCopiedErrorTrace] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const endConfirmTimerRef = useRef<number | null>(null);

@@ -549,7 +549,7 @@ export function useLiveTutor(): UseLiveTutorResult {
   );
 
   const startLiveSession = useCallback(
-    async (scenario: PracticeScenarioId = "free_talk") => {
+    async (scenario: PracticeScenarioId = "pitch") => {
     cleanupMediaAndSocket();
     setErrorMessage(null);
     setNeedsApiKey(false);

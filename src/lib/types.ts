@@ -5,12 +5,7 @@ export type SessionStatus =
   | "summary"
   | "error";
 
-export type PracticeScenarioId =
-  | "free_talk"
-  | "status_update"
-  | "pushback"
-  | "interview"
-  | "pitch";
+export type PracticeScenarioId = "pitch";
 
 export interface TranscriptLine {
   id: string;

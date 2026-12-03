@@ -24,14 +24,14 @@ export async function POST(request: Request) {
     );
   }
 
-  let scenario: PracticeScenarioId = "free_talk";
+  let scenario: PracticeScenarioId = "pitch";
   try {
     const body = (await request.json()) as { scenario?: unknown };
     if (isPracticeScenarioId(body?.scenario)) {
       scenario = body.scenario;
     }
   } catch {
-    // Empty or non-JSON body defaults to free_talk
+    // Empty or non-JSON body defaults to pitch
   }
 
   try {

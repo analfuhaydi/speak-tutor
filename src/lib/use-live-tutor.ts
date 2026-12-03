@@ -157,6 +157,8 @@ export function useLiveTutor(): UseLiveTutorResult {
   const activeCardRef = useRef<CoachingCard | null>(null);
   const turnsWithActiveCardRef = useRef(0);
   const cardShownThisTurnRef = useRef(false);
+  const turnHadAudioRef = useRef(false);
+  const clearedCardThisTurnRef = useRef(false);
 
   const traceRef = useRef<SessionTrace | null>(null);
   const sessionStartMsRef = useRef<number>(0);
@@ -355,6 +357,7 @@ export function useLiveTutor(): UseLiveTutorResult {
                 });
               }
             }
+            turnHadAudioRef.current = true;
             playerRef.current?.enqueue(inlineData.data);
           } else if (part.text) {
             logEvent("server.model_text", {
@@ -375,6 +378,7 @@ export function useLiveTutor(): UseLiveTutorResult {
 
       // Display live tutor transcript
       if (sc?.outputTranscription?.text) {
+        turnHadAudioRef.current = true;
         if (inputBufferRef.current.trim()) {
           flushTranscriptLine("user", inputBufferRef.current);
           inputBufferRef.current = "";
@@ -418,11 +422,35 @@ export function useLiveTutor(): UseLiveTutorResult {
             }
           }
         }
+
+        // Safeguard: if the model cleared the card and ended its turn silently, prompt it to speak
+        const needsSpokenFollowUp =
+          clearedCardThisTurnRef.current && !turnHadAudioRef.current;
+        clearedCardThisTurnRef.current = false;
+        turnHadAudioRef.current = false;
+
+        if (needsSpokenFollowUp && sessionRef.current) {
+          logEvent("client.silent_clear_nudge");
+          sessionRef.current.sendClientContent({
+            turns: [
+              {
+                role: "user",
+                parts: [
+                  {
+                    text: "Briefly acknowledge that delivery and ask your next follow-up question.",
+                  },
+                ],
+              },
+            ],
+            turnComplete: true,
+          });
+        }
       }
 
       // Non-blocking Gen-UI tool calls (one focused card at a time)
       if (message.toolCall?.functionCalls?.length) {
         const functionResponses = [];
+
         for (const fc of message.toolCall.functionCalls) {
           if (traceRef.current) {
             traceRef.current.metrics.toolCalls += 1;
@@ -435,6 +463,7 @@ export function useLiveTutor(): UseLiveTutorResult {
           });
 
           if (fc.name === "clear_coaching_card") {
+            clearedCardThisTurnRef.current = true;
             clearActiveCardState();
             setTutorCaption("");
             if (args.mastered !== false) {
@@ -507,6 +536,8 @@ export function useLiveTutor(): UseLiveTutorResult {
     setElapsedSeconds(0);
     inputBufferRef.current = "";
     outputBufferRef.current = "";
+    turnHadAudioRef.current = false;
+    clearedCardThisTurnRef.current = false;
 
     const attemptId = ++attemptIdRef.current;
 

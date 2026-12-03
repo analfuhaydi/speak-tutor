@@ -9,7 +9,6 @@ import {
   Mic,
   MicOff,
   PhoneOff,
-  Sparkles,
 } from "lucide-react";
 import { GEMINI_LIVE_MODEL, PRACTICE_SCENARIOS } from "@/lib/tutor-config";
 import type { PracticeScenarioId } from "@/lib/types";
@@ -32,9 +31,7 @@ export function SpeakTutorApp() {
   const [selectedScenario, setSelectedScenario] =
     useState<PracticeScenarioId>("free_talk");
   const [copiedErrorTrace, setCopiedErrorTrace] = useState(false);
-  const [stuckPending, setStuckPending] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
-  const stuckTimerRef = useRef<number | null>(null);
   const endConfirmTimerRef = useRef<number | null>(null);
 
   const tutor = useLiveTutor();
@@ -42,13 +39,10 @@ export function SpeakTutorApp() {
   const isSessionActive =
     tutor.status === "connecting" || tutor.status === "live";
   const hasCard = Boolean(tutor.activeCard);
-  const isStuckPending =
-    isSessionActive && stuckPending && !tutor.tutorSpeaking && !hasCard;
   const isConfirmingEnd = isSessionActive && confirmEnd;
 
   useEffect(() => {
     return () => {
-      if (stuckTimerRef.current) window.clearTimeout(stuckTimerRef.current);
       if (endConfirmTimerRef.current) {
         window.clearTimeout(endConfirmTimerRef.current);
       }
@@ -61,17 +55,6 @@ export function SpeakTutorApp() {
       setCopiedErrorTrace(true);
       window.setTimeout(() => setCopiedErrorTrace(false), 2000);
     }
-  };
-
-  const handleStuckHelp = () => {
-    if (isStuckPending) return;
-    setStuckPending(true);
-    tutor.askForStuckHelp();
-    if (stuckTimerRef.current) window.clearTimeout(stuckTimerRef.current);
-    stuckTimerRef.current = window.setTimeout(() => {
-      setStuckPending(false);
-      stuckTimerRef.current = null;
-    }, 3500);
   };
 
   const handleEndSession = () => {
@@ -269,17 +252,6 @@ export function SpeakTutorApp() {
                       })}
                     </span>
                   )}
-                </button>
-
-                <button
-                  id="btn-stuck-help"
-                  type="button"
-                  className={`dock-btn ${isStuckPending ? "is-pending" : ""}`}
-                  onClick={handleStuckHelp}
-                  aria-busy={isStuckPending}
-                >
-                  <Sparkles size={17} />
-                  <span>{isStuckPending ? "Refining…" : "Rephrase"}</span>
                 </button>
 
                 <span className="dock-divider" aria-hidden="true" />

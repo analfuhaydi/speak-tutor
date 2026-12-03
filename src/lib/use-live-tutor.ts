@@ -386,7 +386,11 @@ export function useLiveTutor(): UseLiveTutorResult {
           inputBufferRef.current = "";
         }
         outputBufferRef.current += sc.outputTranscription.text;
-        setTutorCaption(outputBufferRef.current.trim());
+        const cleanedCaption = outputBufferRef.current
+          .replace(/\*?\([^)]*\)\*?/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+        setTutorCaption(cleanedCaption);
       }
 
       if (sc?.turnComplete) {

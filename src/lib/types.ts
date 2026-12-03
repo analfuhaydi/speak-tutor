@@ -5,6 +5,13 @@ export type SessionStatus =
   | "summary"
   | "error";
 
+export type PracticeScenarioId =
+  | "free_talk"
+  | "status_update"
+  | "pushback"
+  | "interview"
+  | "pitch";
+
 export interface TranscriptLine {
   id: string;
   speaker: "user" | "tutor";
@@ -25,17 +32,17 @@ export interface PhrasingUpgradeCardData {
   type: "phrasing_upgrade";
   timestamp: number;
   original: string;
-  casualVersion: string;
-  professionalVersion: string;
+  polishedVersion: string;
+  conciseVersion: string;
 }
 
-export interface ArabicRescueCardData {
+export interface ExecutiveRewriteCardData {
   id: string;
-  type: "arabic_rescue";
+  type: "executive_rewrite";
   timestamp: number;
-  arabicPhrase: string;
-  englishPhrase: string;
-  pronunciationGuide?: string;
+  whatYouSaid: string;
+  executivePhrase: string;
+  note?: string;
 }
 
 export interface PronunciationTipCardData {
@@ -50,7 +57,7 @@ export interface PronunciationTipCardData {
 export type CoachingCard =
   | GrammarCorrectionCardData
   | PhrasingUpgradeCardData
-  | ArabicRescueCardData
+  | ExecutiveRewriteCardData
   | PronunciationTipCardData;
 
 export interface TraceEvent {

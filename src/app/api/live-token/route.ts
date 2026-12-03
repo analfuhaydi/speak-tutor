@@ -3,10 +3,12 @@ import { NextResponse } from "next/server";
 import {
   buildTutorSystemInstruction,
   GEMINI_LIVE_MODEL,
+  isPracticeScenarioId,
   TUTOR_TOOL_DECLARATIONS,
 } from "@/lib/tutor-config";
+import type { PracticeScenarioId } from "@/lib/types";
 
-export async function POST() {
+export async function POST(request: Request) {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
 
   if (!apiKey) {
@@ -20,6 +22,16 @@ export async function POST() {
         headers: { "Cache-Control": "no-store" },
       }
     );
+  }
+
+  let scenario: PracticeScenarioId = "free_talk";
+  try {
+    const body = (await request.json()) as { scenario?: unknown };
+    if (isPracticeScenarioId(body?.scenario)) {
+      scenario = body.scenario;
+    }
+  } catch {
+    // Empty or non-JSON body defaults to free_talk
   }
 
   try {
@@ -49,7 +61,7 @@ export async function POST() {
               },
             },
             systemInstruction: {
-              parts: [{ text: buildTutorSystemInstruction() }],
+              parts: [{ text: buildTutorSystemInstruction(scenario) }],
             },
             tools: [
               {

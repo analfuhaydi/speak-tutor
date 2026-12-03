@@ -11,6 +11,7 @@ import { PcmPlayer, PcmRecorder } from "./audio";
 import { GEMINI_LIVE_MODEL } from "./tutor-config";
 import type {
   CoachingCard,
+  PracticeScenarioId,
   SessionStatus,
   SessionTrace,
   TranscriptLine,
@@ -31,7 +32,7 @@ interface UseLiveTutorResult {
   savedCards: CoachingCard[];
   justMastered: boolean;
   hasTrace: boolean;
-  startLiveSession: () => Promise<void>;
+  startLiveSession: (scenario?: PracticeScenarioId) => Promise<void>;
   endSession: () => void;
   resetToIdle: () => void;
   toggleMute: () => void;
@@ -57,9 +58,9 @@ function getCardKey(card: CoachingCard): string {
     card.type === "grammar_correction"
       ? card.naturalVersion
       : card.type === "phrasing_upgrade"
-        ? card.professionalVersion
-        : card.type === "arabic_rescue"
-          ? card.englishPhrase
+        ? card.polishedVersion
+        : card.type === "executive_rewrite"
+          ? card.executivePhrase
           : card.word;
   return `${card.type}:${primary.trim().toLowerCase()}`;
 }
@@ -87,31 +88,31 @@ function parseToolCallToCard(
 
   if (name === "show_phrasing_upgrade") {
     const original = str("original");
-    const casualVersion = str("casualVersion");
-    const professionalVersion = str("professionalVersion");
-    if (!casualVersion && !professionalVersion) return null;
+    const polishedVersion = str("polishedVersion");
+    const conciseVersion = str("conciseVersion");
+    if (!polishedVersion && !conciseVersion) return null;
     return {
       id: makeId("upgrade"),
       type: "phrasing_upgrade",
       timestamp: now,
       original,
-      casualVersion: casualVersion || professionalVersion,
-      professionalVersion: professionalVersion || casualVersion,
+      polishedVersion: polishedVersion || conciseVersion,
+      conciseVersion: conciseVersion || polishedVersion,
     };
   }
 
-  if (name === "show_arabic_rescue") {
-    const arabicPhrase = str("arabicPhrase");
-    const englishPhrase = str("englishPhrase");
-    if (!englishPhrase) return null;
-    const pronunciationGuide = str("pronunciationGuide") || undefined;
+  if (name === "show_executive_rewrite") {
+    const whatYouSaid = str("whatYouSaid");
+    const executivePhrase = str("executivePhrase");
+    if (!executivePhrase) return null;
+    const note = str("note") || undefined;
     return {
-      id: makeId("rescue"),
-      type: "arabic_rescue",
+      id: makeId("rewrite"),
+      type: "executive_rewrite",
       timestamp: now,
-      arabicPhrase,
-      englishPhrase,
-      pronunciationGuide,
+      whatYouSaid,
+      executivePhrase,
+      note,
     };
   }
 
@@ -494,7 +495,8 @@ export function useLiveTutor(): UseLiveTutorResult {
     [clearActiveCardState, flushTranscriptLine, logEvent]
   );
 
-  const startLiveSession = useCallback(async () => {
+  const startLiveSession = useCallback(
+    async (scenario: PracticeScenarioId = "free_talk") => {
     cleanupMediaAndSocket();
     setErrorMessage(null);
     setNeedsApiKey(false);
@@ -536,7 +538,7 @@ export function useLiveTutor(): UseLiveTutorResult {
       events: [],
     };
     setHasTrace(true);
-    logEvent("session.start", { model: GEMINI_LIVE_MODEL });
+    logEvent("session.start", { model: GEMINI_LIVE_MODEL, scenario });
     setStatus("connecting");
 
     try {
@@ -570,7 +572,11 @@ export function useLiveTutor(): UseLiveTutorResult {
         });
 
       const tokenStart = Date.now();
-      const connectPromise = fetch("/api/live-token", { method: "POST" }).then(
+      const connectPromise = fetch("/api/live-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scenario }),
+      }).then(
         async (res) => {
           const data = (await res.json()) as {
             configured?: boolean;
@@ -715,7 +721,7 @@ export function useLiveTutor(): UseLiveTutorResult {
       sessionRef.current = connectOutcome.value.session;
       setStatus("live");
 
-      // Nudge the tutor to greet the learner first so they don't face awkward silence
+      // Nudge the tutor to open the scenario immediately so the speaker doesn't face awkward silence
       greetingSentMsRef.current = Date.now();
       logEvent("client.greeting_nudge");
       connectOutcome.value.session.sendClientContent({
@@ -724,7 +730,7 @@ export function useLiveTutor(): UseLiveTutorResult {
             role: "user",
             parts: [
               {
-                text: "Hi, I'm ready to start speaking. Please greet me briefly and start our conversation.",
+                text: "I'm ready to practice. Please open the conversation briefly according to our scenario.",
               },
             ],
           },
@@ -784,7 +790,7 @@ export function useLiveTutor(): UseLiveTutorResult {
 
   const askForStuckHelp = useCallback(() => {
     const prompt =
-      "I'm a bit stuck on what to say next. Can you give me a simple prompt or helpful phrase?";
+      "I'm looking for a sharper, more professional way to phrase this. Can you give me a polished option or a prompt to continue?";
     logEvent("ui.stuck");
     if (status === "live" && sessionRef.current) {
       sessionRef.current.sendClientContent({

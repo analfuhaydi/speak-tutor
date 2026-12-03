@@ -47,15 +47,15 @@ export function SessionSummary({
       }
       if (card.type === "phrasing_upgrade") {
         const hasBoth =
-          card.casualVersion &&
-          card.professionalVersion &&
-          card.casualVersion !== card.professionalVersion;
+          card.conciseVersion &&
+          card.polishedVersion &&
+          card.conciseVersion !== card.polishedVersion;
         return hasBoth
-          ? `- Work: ${card.professionalVersion} | Casual: ${card.casualVersion}`
-          : `- ${card.professionalVersion}`;
+          ? `- Polished: ${card.polishedVersion} | Concise: ${card.conciseVersion}`
+          : `- ${card.polishedVersion}`;
       }
-      if (card.type === "arabic_rescue") {
-        return `- ${card.englishPhrase}${card.arabicPhrase ? ` (${card.arabicPhrase})` : ""}`;
+      if (card.type === "executive_rewrite") {
+        return `- ${card.executivePhrase}${card.whatYouSaid ? ` (instead of: ${card.whatYouSaid})` : ""}`;
       }
       return `- ${card.word}${card.phoneticHint ? ` — ${card.phoneticHint}` : ""}`;
     });
@@ -74,7 +74,7 @@ export function SessionSummary({
       <div className="summary-head">
         <h1 className="summary-title">Good session.</h1>
         <p className="summary-subtitle">
-          Every minute you speak out loud makes the next conversation easier.
+          Every crisp, well-framed answer builds executive presence.
         </p>
       </div>
 
@@ -91,7 +91,7 @@ export function SessionSummary({
         </div>
         <div className="summary-stat">
           <span className="summary-stat-value">{cards.length}</span>
-          <span className="summary-stat-label">Phrases saved</span>
+          <span className="summary-stat-label">Upgrades saved</span>
         </div>
       </div>
 
@@ -115,23 +115,23 @@ export function SessionSummary({
                 card.type === "grammar_correction"
                   ? card.naturalVersion
                   : card.type === "phrasing_upgrade"
-                    ? card.professionalVersion
-                    : card.type === "arabic_rescue"
-                      ? card.englishPhrase
+                    ? card.polishedVersion
+                    : card.type === "executive_rewrite"
+                      ? card.executivePhrase
                       : card.word;
 
               const altPhrase =
                 card.type === "phrasing_upgrade" &&
-                card.casualVersion &&
-                card.casualVersion !== card.professionalVersion
-                  ? `Casual: ${card.casualVersion}`
+                card.conciseVersion &&
+                card.conciseVersion !== card.polishedVersion
+                  ? `Concise: ${card.conciseVersion}`
                   : null;
 
               const context =
                 card.type === "grammar_correction"
                   ? card.whatYouSaid
-                  : card.type === "arabic_rescue"
-                    ? card.arabicPhrase
+                  : card.type === "executive_rewrite"
+                    ? card.note || card.whatYouSaid
                     : card.type === "phrasing_upgrade"
                       ? card.original
                       : card.phoneticHint;
@@ -143,12 +143,7 @@ export function SessionSummary({
                     <span className="summary-phrase-alt">{altPhrase}</span>
                   )}
                   {context && (
-                    <span
-                      className="summary-phrase-context"
-                      dir={card.type === "arabic_rescue" ? "rtl" : "ltr"}
-                    >
-                      {context}
-                    </span>
+                    <span className="summary-phrase-context">{context}</span>
                   )}
                 </li>
               );
@@ -157,7 +152,7 @@ export function SessionSummary({
         </div>
       ) : (
         <div className="summary-empty-card">
-          No corrections needed this time — smooth conversation.
+          Clean, composed delivery — no upgrades needed this time.
         </div>
       )}
 

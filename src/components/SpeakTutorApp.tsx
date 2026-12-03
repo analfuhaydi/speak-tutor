@@ -5,13 +5,14 @@ import {
   AlertCircle,
   Check,
   Copy,
-  HelpCircle,
   Info,
   Mic,
   MicOff,
   PhoneOff,
+  Sparkles,
 } from "lucide-react";
-import { GEMINI_LIVE_MODEL } from "@/lib/tutor-config";
+import { GEMINI_LIVE_MODEL, PRACTICE_SCENARIOS } from "@/lib/tutor-config";
+import type { PracticeScenarioId } from "@/lib/types";
 import { useLiveTutor } from "@/lib/use-live-tutor";
 import { GenUiCard } from "./GenUiCard";
 import { SawtMascot } from "./SawtMascot";
@@ -28,6 +29,8 @@ function formatClock(seconds: number): string {
 const MIC_BAR_WEIGHTS = [0.45, 0.85, 1, 0.8, 0.45];
 
 export function SpeakTutorApp() {
+  const [selectedScenario, setSelectedScenario] =
+    useState<PracticeScenarioId>("free_talk");
   const [copiedErrorTrace, setCopiedErrorTrace] = useState(false);
   const [stuckPending, setStuckPending] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
@@ -126,12 +129,10 @@ export function SpeakTutorApp() {
         {(tutor.status === "idle" || tutor.status === "error") && (
           <section className="hero-shell" aria-label="Start a speaking session">
             <div className="hero-copy">
-              <h1 className="hero-title">
-                Speak English without overthinking.
-              </h1>
+              <h1 className="hero-title">Sound sharper at work.</h1>
               <p className="hero-subtitle">
-                Just start talking. Switch to Arabic whenever you get stuck, and
-                we&apos;ll practice one improvement at a time.
+                You already speak English. Practice meetings, updates, and tough
+                conversations — and upgrade one phrase at a time.
               </p>
             </div>
 
@@ -174,12 +175,29 @@ export function SpeakTutorApp() {
               </div>
             )}
 
+            <div className="scenario-picker" role="group" aria-label="Practice scenario">
+              {PRACTICE_SCENARIOS.map((scenario) => {
+                const isSelected = selectedScenario === scenario.id;
+                return (
+                  <button
+                    key={scenario.id}
+                    type="button"
+                    className={`scenario-chip ${isSelected ? "is-selected" : ""}`}
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedScenario(scenario.id)}
+                  >
+                    {scenario.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="hero-actions">
               <button
                 id="btn-start-speaking"
                 type="button"
                 className="btn-primary btn-start"
-                onClick={() => void tutor.startLiveSession()}
+                onClick={() => void tutor.startLiveSession(selectedScenario)}
               >
                 <Mic size={18} />
                 <span>Start speaking</span>
@@ -260,8 +278,8 @@ export function SpeakTutorApp() {
                   onClick={handleStuckHelp}
                   aria-busy={isStuckPending}
                 >
-                  <HelpCircle size={18} />
-                  <span>{isStuckPending ? "Asking…" : "Stuck"}</span>
+                  <Sparkles size={17} />
+                  <span>{isStuckPending ? "Refining…" : "Rephrase"}</span>
                 </button>
 
                 <span className="dock-divider" aria-hidden="true" />

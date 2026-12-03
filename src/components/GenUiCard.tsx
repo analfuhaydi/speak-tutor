@@ -10,7 +10,7 @@ interface GenUiCardProps {
 }
 
 export function GenUiCard({ card, onDismiss }: GenUiCardProps) {
-  const [register, setRegister] = useState<"casual" | "professional">("casual");
+  const [register, setRegister] = useState<"polished" | "concise">("polished");
 
   const dismissButton = onDismiss ? (
     <button
@@ -25,9 +25,9 @@ export function GenUiCard({ card, onDismiss }: GenUiCardProps) {
 
   if (card.type === "grammar_correction") {
     return (
-      <article className="gen-card" aria-label="Grammar correction">
+      <article className="gen-card" aria-label="Language polish">
         {dismissButton}
-        <span className="card-eyebrow">More natural</span>
+        <span className="card-eyebrow">Polish</span>
         <div className="grammar-diff">
           <p className="grammar-before">{card.whatYouSaid}</p>
           <p className="grammar-after">{card.naturalVersion}</p>
@@ -38,60 +38,61 @@ export function GenUiCard({ card, onDismiss }: GenUiCardProps) {
 
   if (card.type === "phrasing_upgrade") {
     const activePhrase =
-      register === "casual" ? card.casualVersion : card.professionalVersion;
+      register === "polished" ? card.polishedVersion : card.conciseVersion;
 
     return (
-      <article className="gen-card" aria-label="Natural phrasing">
+      <article className="gen-card" aria-label="Phrasing upgrade">
         {dismissButton}
-        <span className="card-eyebrow">Phrasing</span>
-        <div className="register-toggle" role="tablist" aria-label="Tone">
+        <span className="card-eyebrow">Phrasing upgrade</span>
+        <div className="register-toggle" role="tablist" aria-label="Style">
           <button
             type="button"
             role="tab"
-            aria-selected={register === "casual"}
-            className={register === "casual" ? "is-active" : ""}
-            onClick={() => setRegister("casual")}
+            aria-selected={register === "polished"}
+            className={register === "polished" ? "is-active" : ""}
+            onClick={() => setRegister("polished")}
           >
-            Casual
+            Polished
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={register === "professional"}
-            className={register === "professional" ? "is-active" : ""}
-            onClick={() => setRegister("professional")}
+            aria-selected={register === "concise"}
+            className={register === "concise" ? "is-active" : ""}
+            onClick={() => setRegister("concise")}
           >
-            Work
+            Concise
           </button>
         </div>
 
-        <p className="upgrade-target">{activePhrase}</p>
+        <div className="grammar-diff">
+          {card.original && <p className="grammar-before">{card.original}</p>}
+          <p className="upgrade-target">{activePhrase}</p>
+        </div>
       </article>
     );
   }
 
-  if (card.type === "arabic_rescue") {
+  if (card.type === "executive_rewrite") {
     return (
-      <article className="gen-card" aria-label="Arabic to English phrase">
+      <article className="gen-card" aria-label="Executive phrasing">
         {dismissButton}
-        <span className="card-eyebrow">Arabic rescue</span>
+        <span className="card-eyebrow">Executive phrase</span>
         <div className="rescue-pair">
-          <p className="rescue-arabic" dir="rtl" lang="ar">
-            {card.arabicPhrase}
-          </p>
-          <p className="rescue-english">{card.englishPhrase}</p>
-          {card.pronunciationGuide && (
-            <p className="rescue-phonetic">{card.pronunciationGuide}</p>
+          {card.whatYouSaid && (
+            <p className="grammar-before">{card.whatYouSaid}</p>
           )}
+          <p className="rescue-english">{card.executivePhrase}</p>
+          {card.note && <p className="rescue-phonetic">{card.note}</p>}
         </div>
       </article>
     );
   }
 
   return (
-    <article className="gen-card" aria-label="Pronunciation focus">
+    <article className="gen-card" aria-label="Clarity focus">
       {dismissButton}
-      <span className="card-eyebrow">Pronunciation</span>
+      <span className="card-eyebrow">Clarity</span>
       <div className="pron-head">
         <span className="pron-word">{card.word}</span>
         {card.phoneticHint && (

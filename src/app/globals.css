@@ -548,14 +548,15 @@ button:focus-visible,
 }
 
 .dock-btn-end {
-  background: var(--ink-primary);
-  border-color: var(--ink-primary);
-  color: var(--ink-inverse);
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-secondary);
 }
 
 .dock-btn-end:hover {
-  background: #2b2b29;
-  border-color: #2b2b29;
+  background: var(--status-error-bg);
+  border-color: var(--status-error-border);
+  color: var(--status-error);
 }
 
 .dock-btn-end.is-confirming {

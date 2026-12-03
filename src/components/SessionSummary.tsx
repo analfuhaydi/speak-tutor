@@ -28,13 +28,44 @@ export function SessionSummary({
   onCopyTrace,
   onStartNew,
 }: SessionSummaryProps) {
-  const [copied, setCopied] = useState(false);
+  const [copiedTrace, setCopiedTrace] = useState(false);
+  const [copiedPhrases, setCopiedPhrases] = useState(false);
 
-  const handleCopy = async () => {
+  const handleCopyTrace = async () => {
     const ok = await onCopyTrace();
     if (ok) {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      setCopiedTrace(true);
+      window.setTimeout(() => setCopiedTrace(false), 2000);
+    }
+  };
+
+  const handleCopyPhrases = async () => {
+    if (cards.length === 0 || !navigator.clipboard) return;
+    const lines = cards.map((card) => {
+      if (card.type === "grammar_correction") {
+        return `- ${card.naturalVersion} (instead of: ${card.whatYouSaid})`;
+      }
+      if (card.type === "phrasing_upgrade") {
+        const hasBoth =
+          card.casualVersion &&
+          card.professionalVersion &&
+          card.casualVersion !== card.professionalVersion;
+        return hasBoth
+          ? `- Work: ${card.professionalVersion} | Casual: ${card.casualVersion}`
+          : `- ${card.professionalVersion}`;
+      }
+      if (card.type === "arabic_rescue") {
+        return `- ${card.englishPhrase}${card.arabicPhrase ? ` (${card.arabicPhrase})` : ""}`;
+      }
+      return `- ${card.word}${card.phoneticHint ? ` — ${card.phoneticHint}` : ""}`;
+    });
+
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setCopiedPhrases(true);
+      window.setTimeout(() => setCopiedPhrases(false), 2000);
+    } catch {
+      // Clipboard access denied
     }
   };
 
@@ -64,9 +95,20 @@ export function SessionSummary({
         </div>
       </div>
 
-      {cards.length > 0 && (
+      {cards.length > 0 ? (
         <div className="summary-phrases">
-          <h2 className="summary-section-title">Phrases to keep</h2>
+          <div className="summary-section-header">
+            <h2 className="summary-section-title">Phrases to keep</h2>
+            <button
+              id="btn-copy-phrases"
+              type="button"
+              className="btn-copy-phrases"
+              onClick={() => void handleCopyPhrases()}
+            >
+              {copiedPhrases ? <Check size={13} /> : <Copy size={13} />}
+              <span>{copiedPhrases ? "Copied" : "Copy phrases"}</span>
+            </button>
+          </div>
           <ul className="summary-phrase-list">
             {cards.map((card) => {
               const phrase =
@@ -77,6 +119,13 @@ export function SessionSummary({
                     : card.type === "arabic_rescue"
                       ? card.englishPhrase
                       : card.word;
+
+              const altPhrase =
+                card.type === "phrasing_upgrade" &&
+                card.casualVersion &&
+                card.casualVersion !== card.professionalVersion
+                  ? `Casual: ${card.casualVersion}`
+                  : null;
 
               const context =
                 card.type === "grammar_correction"
@@ -90,6 +139,9 @@ export function SessionSummary({
               return (
                 <li key={card.id} className="summary-phrase-item">
                   <span className="summary-phrase-main">{phrase}</span>
+                  {altPhrase && (
+                    <span className="summary-phrase-alt">{altPhrase}</span>
+                  )}
                   {context && (
                     <span
                       className="summary-phrase-context"
@@ -102,6 +154,10 @@ export function SessionSummary({
               );
             })}
           </ul>
+        </div>
+      ) : (
+        <div className="summary-empty-card">
+          No corrections needed this time — smooth conversation.
         </div>
       )}
 
@@ -121,10 +177,10 @@ export function SessionSummary({
             id="btn-copy-trace"
             type="button"
             className="btn-trace-copy"
-            onClick={() => void handleCopy()}
+            onClick={() => void handleCopyTrace()}
           >
-            {copied ? <Check size={13} /> : <Copy size={13} />}
-            <span>{copied ? "Call trace copied" : "Copy call trace"}</span>
+            {copiedTrace ? <Check size={13} /> : <Copy size={13} />}
+            <span>{copiedTrace ? "Call trace copied" : "Copy call trace"}</span>
           </button>
         )}
       </div>

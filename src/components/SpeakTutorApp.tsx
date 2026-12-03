@@ -1,7 +1,16 @@
 "use client";
 
-import { useState } from "react";
-import { Check, Copy, HelpCircle, Mic, MicOff, PhoneOff } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  HelpCircle,
+  Info,
+  Mic,
+  MicOff,
+  PhoneOff,
+} from "lucide-react";
 import { GEMINI_LIVE_MODEL } from "@/lib/tutor-config";
 import { useLiveTutor } from "@/lib/use-live-tutor";
 import { GenUiCard } from "./GenUiCard";
@@ -20,11 +29,28 @@ const MIC_BAR_WEIGHTS = [0.45, 0.85, 1, 0.8, 0.45];
 
 export function SpeakTutorApp() {
   const [copiedErrorTrace, setCopiedErrorTrace] = useState(false);
+  const [stuckPending, setStuckPending] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const stuckTimerRef = useRef<number | null>(null);
+  const endConfirmTimerRef = useRef<number | null>(null);
+
   const tutor = useLiveTutor();
 
   const isSessionActive =
     tutor.status === "connecting" || tutor.status === "live";
   const hasCard = Boolean(tutor.activeCard);
+  const isStuckPending =
+    isSessionActive && stuckPending && !tutor.tutorSpeaking && !hasCard;
+  const isConfirmingEnd = isSessionActive && confirmEnd;
+
+  useEffect(() => {
+    return () => {
+      if (stuckTimerRef.current) window.clearTimeout(stuckTimerRef.current);
+      if (endConfirmTimerRef.current) {
+        window.clearTimeout(endConfirmTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleCopyErrorTrace = async () => {
     const ok = await tutor.copyTrace();
@@ -34,12 +60,56 @@ export function SpeakTutorApp() {
     }
   };
 
+  const handleStuckHelp = () => {
+    if (isStuckPending) return;
+    setStuckPending(true);
+    tutor.askForStuckHelp();
+    if (stuckTimerRef.current) window.clearTimeout(stuckTimerRef.current);
+    stuckTimerRef.current = window.setTimeout(() => {
+      setStuckPending(false);
+      stuckTimerRef.current = null;
+    }, 3500);
+  };
+
+  const handleEndSession = () => {
+    const shouldConfirm =
+      tutor.status === "live" && tutor.elapsedSeconds >= 10 && !isConfirmingEnd;
+    if (shouldConfirm) {
+      setConfirmEnd(true);
+      if (endConfirmTimerRef.current) {
+        window.clearTimeout(endConfirmTimerRef.current);
+      }
+      endConfirmTimerRef.current = window.setTimeout(() => {
+        setConfirmEnd(false);
+        endConfirmTimerRef.current = null;
+      }, 3500);
+      return;
+    }
+
+    if (endConfirmTimerRef.current) {
+      window.clearTimeout(endConfirmTimerRef.current);
+      endConfirmTimerRef.current = null;
+    }
+    setConfirmEnd(false);
+    tutor.endSession();
+  };
+
+  const liveStatus =
+    tutor.status === "connecting"
+      ? { label: "Connecting…", className: "is-connecting" }
+      : tutor.muted
+        ? { label: "Mic muted", className: "is-muted" }
+        : tutor.tutorSpeaking
+          ? { label: "Speaking", className: "is-speaking" }
+          : { label: "Listening", className: "is-listening" };
+
   return (
     <div className="app-frame">
       <header className="top-bar">
         <button
           type="button"
           className="wordmark"
+          disabled={isSessionActive}
           onClick={() => {
             if (!isSessionActive) tutor.resetToIdle();
           }}
@@ -75,8 +145,11 @@ export function SpeakTutorApp() {
             </div>
 
             {tutor.needsApiKey && (
-              <div className="notice-box" role="status">
-                <p className="notice-title">Voice service not configured</p>
+              <div className="notice-box is-warning" role="status">
+                <div className="notice-header">
+                  <Info size={16} className="notice-icon" aria-hidden="true" />
+                  <p className="notice-title">Voice service not configured</p>
+                </div>
                 <p className="notice-body">
                   Set <code>GEMINI_API_KEY</code> in your environment variables
                   to connect to <code>{GEMINI_LIVE_MODEL}</code>.
@@ -85,8 +158,15 @@ export function SpeakTutorApp() {
             )}
 
             {tutor.errorMessage && (
-              <div className="notice-box" role="alert">
-                <p className="notice-title">Session paused</p>
+              <div className="notice-box is-error" role="alert">
+                <div className="notice-header">
+                  <AlertCircle
+                    size={16}
+                    className="notice-icon"
+                    aria-hidden="true"
+                  />
+                  <p className="notice-title">Session paused</p>
+                </div>
                 <p className="notice-body">{tutor.errorMessage}</p>
                 {tutor.hasTrace && (
                   <button
@@ -130,6 +210,14 @@ export function SpeakTutorApp() {
                 compact={hasCard}
                 mastered={tutor.justMastered}
               />
+              <span
+                className={`live-status-pill ${liveStatus.className}`}
+                role="status"
+                aria-live="polite"
+              >
+                <span className="live-status-dot" aria-hidden="true" />
+                <span>{liveStatus.label}</span>
+              </span>
             </div>
 
             {hasCard && tutor.activeCard ? (
@@ -155,48 +243,54 @@ export function SpeakTutorApp() {
                   type="button"
                   className={`dock-btn dock-btn-mic ${tutor.muted ? "is-muted" : ""}`}
                   onClick={tutor.toggleMute}
+                  aria-pressed={tutor.muted}
                   aria-label={
                     tutor.muted ? "Unmute microphone" : "Mute microphone"
                   }
                 >
                   {tutor.muted ? <MicOff size={17} /> : <Mic size={17} />}
-                  <span className="mic-bars" aria-hidden="true">
-                    {MIC_BAR_WEIGHTS.map((w, i) => {
-                      const h = tutor.muted
-                        ? 4
-                        : Math.max(
-                            4,
-                            Math.round(5 + tutor.userLevel * 18 * w)
-                          );
-                      return (
-                        <span
-                          key={i}
-                          className="mic-bar"
-                          style={{ height: `${h}px` }}
-                        />
-                      );
-                    })}
-                  </span>
+                  {tutor.muted ? (
+                    <span>Muted</span>
+                  ) : (
+                    <span className="mic-bars" aria-hidden="true">
+                      {MIC_BAR_WEIGHTS.map((w, i) => {
+                        const h = Math.max(
+                          4,
+                          Math.round(5 + tutor.userLevel * 18 * w)
+                        );
+                        return (
+                          <span
+                            key={i}
+                            className="mic-bar"
+                            style={{ height: `${h}px` }}
+                          />
+                        );
+                      })}
+                    </span>
+                  )}
                 </button>
 
                 <button
                   id="btn-stuck-help"
                   type="button"
-                  className="dock-btn"
-                  onClick={tutor.askForStuckHelp}
+                  className={`dock-btn ${isStuckPending ? "is-pending" : ""}`}
+                  onClick={handleStuckHelp}
+                  aria-busy={isStuckPending}
                 >
                   <HelpCircle size={18} />
-                  <span>Stuck</span>
+                  <span>{isStuckPending ? "Asking…" : "Stuck"}</span>
                 </button>
+
+                <span className="dock-divider" aria-hidden="true" />
 
                 <button
                   id="btn-end-session"
                   type="button"
-                  className="dock-btn dock-btn-end"
-                  onClick={tutor.endSession}
+                  className={`dock-btn dock-btn-end ${isConfirmingEnd ? "is-confirming" : ""}`}
+                  onClick={handleEndSession}
                 >
                   <PhoneOff size={17} />
-                  <span>End</span>
+                  <span>{isConfirmingEnd ? "Tap to end" : "End"}</span>
                 </button>
               </div>
             </div>

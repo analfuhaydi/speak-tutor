@@ -27,6 +27,7 @@ export function GenUiCard({ card, onDismiss }: GenUiCardProps) {
     return (
       <article className="gen-card" aria-label="Grammar correction">
         {dismissButton}
+        <span className="card-eyebrow">More natural</span>
         <div className="grammar-diff">
           <p className="grammar-before">{card.whatYouSaid}</p>
           <p className="grammar-after">{card.naturalVersion}</p>
@@ -42,6 +43,7 @@ export function GenUiCard({ card, onDismiss }: GenUiCardProps) {
     return (
       <article className="gen-card" aria-label="Natural phrasing">
         {dismissButton}
+        <span className="card-eyebrow">Phrasing</span>
         <div className="register-toggle" role="tablist" aria-label="Tone">
           <button
             type="button"
@@ -72,6 +74,7 @@ export function GenUiCard({ card, onDismiss }: GenUiCardProps) {
     return (
       <article className="gen-card" aria-label="Arabic to English phrase">
         {dismissButton}
+        <span className="card-eyebrow">Arabic rescue</span>
         <div className="rescue-pair">
           <p className="rescue-arabic" dir="rtl" lang="ar">
             {card.arabicPhrase}
@@ -88,6 +91,7 @@ export function GenUiCard({ card, onDismiss }: GenUiCardProps) {
   return (
     <article className="gen-card" aria-label="Pronunciation focus">
       {dismissButton}
+      <span className="card-eyebrow">Pronunciation</span>
       <div className="pron-head">
         <span className="pron-word">{card.word}</span>
         {card.phoneticHint && (

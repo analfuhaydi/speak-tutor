@@ -9,9 +9,10 @@ import {
   Mic,
   MicOff,
   PhoneOff,
+  X,
 } from "lucide-react";
 import { GEMINI_LIVE_MODEL, PRACTICE_SCENARIOS } from "@/lib/tutor-config";
-import type { PracticeScenarioId } from "@/lib/types";
+import type { CoachingCard, PracticeScenarioId } from "@/lib/types";
 import { useLiveTutor } from "@/lib/use-live-tutor";
 import { GenUiCard } from "./GenUiCard";
 import { SawtMascot } from "./SawtMascot";
@@ -25,6 +26,13 @@ function formatClock(seconds: number): string {
   return `${m}:${s}`;
 }
 
+function getCardPrimaryPhrase(card: CoachingCard): string {
+  if (card.type === "grammar_correction") return card.naturalVersion;
+  if (card.type === "phrasing_upgrade") return card.polishedVersion;
+  if (card.type === "executive_rewrite") return card.executivePhrase;
+  return card.word;
+}
+
 const MIC_BAR_WEIGHTS = [0.45, 0.85, 1, 0.8, 0.45];
 
 export function SpeakTutorApp() {
@@ -32,6 +40,7 @@ export function SpeakTutorApp() {
     useState<PracticeScenarioId>("pitch");
   const [copiedErrorTrace, setCopiedErrorTrace] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [cueDismissed, setCueDismissed] = useState(false);
   const endConfirmTimerRef = useRef<number | null>(null);
 
   const tutor = useLiveTutor();
@@ -44,6 +53,17 @@ export function SpeakTutorApp() {
     (s) => s.id === selectedScenario
   );
   const scenarioBeats = activeScenario?.beats ?? [];
+  const cueLines = [...tutor.savedCards]
+    .reverse()
+    .slice(-3)
+    .map(getCardPrimaryPhrase);
+  const showCueCard =
+    isSessionActive &&
+    tutor.structureStep >= 4 &&
+    !hasCard &&
+    !cueDismissed &&
+    cueLines.length > 0;
+  const hasCenterCard = hasCard || showCueCard;
 
   useEffect(() => {
     return () => {
@@ -184,7 +204,10 @@ export function SpeakTutorApp() {
                 id="btn-start-speaking"
                 type="button"
                 className="btn-primary btn-start"
-                onClick={() => void tutor.startLiveSession(selectedScenario)}
+                onClick={() => {
+                  setCueDismissed(false);
+                  void tutor.startLiveSession(selectedScenario);
+                }}
               >
                 <Mic size={18} />
                 <span>Start speaking</span>
@@ -195,7 +218,7 @@ export function SpeakTutorApp() {
 
         {isSessionActive && (
           <section
-            className={`live-stage ${hasCard ? "has-card" : ""}`}
+            className={`live-stage ${hasCenterCard ? "has-card" : ""}`}
             aria-label="Active speaking session"
           >
             {scenarioBeats.length > 0 && (
@@ -234,7 +257,7 @@ export function SpeakTutorApp() {
                       className="structure-beat is-current"
                       aria-current="step"
                     >
-                      Run-through
+                      Live pitch
                     </span>
                   </>
                 )}
@@ -246,7 +269,7 @@ export function SpeakTutorApp() {
                 tutorLevel={tutor.tutorLevel}
                 tutorSpeaking={tutor.tutorSpeaking}
                 connecting={tutor.status === "connecting"}
-                compact={hasCard}
+                compact={hasCenterCard}
                 mastered={tutor.justMastered}
               />
             </div>
@@ -258,6 +281,35 @@ export function SpeakTutorApp() {
                   card={tutor.activeCard}
                   onDismiss={tutor.dismissCard}
                 />
+              </div>
+            ) : showCueCard ? (
+              <div className="center-card-slot">
+                <article
+                  className="gen-card cue-card"
+                  aria-label="Your pitch beats"
+                >
+                  <button
+                    type="button"
+                    className="card-dismiss"
+                    onClick={() => setCueDismissed(true)}
+                    aria-label="Hide cue card"
+                  >
+                    <X size={15} />
+                  </button>
+                  <span className="card-eyebrow">Live pitch cues</span>
+                  <ol className="cue-list">
+                    {cueLines.map((line, idx) => (
+                      <li key={`${idx}-${line}`} className="cue-item">
+                        {scenarioBeats[idx] && (
+                          <span className="cue-label">
+                            {scenarioBeats[idx]}
+                          </span>
+                        )}
+                        <span className="cue-line">{line}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </article>
               </div>
             ) : (
               <div className="tutor-transcript" aria-live="polite">

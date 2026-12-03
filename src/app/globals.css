@@ -810,6 +810,43 @@ button:focus-visible,
   line-height: 1.5;
 }
 
+/* Step 4 Live Pitch Cue Card */
+.cue-card {
+  align-items: flex-start;
+  text-align: left;
+  padding: 28px 24px 24px;
+  gap: 14px;
+}
+
+.cue-list {
+  list-style: none;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cue-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cue-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+
+.cue-line {
+  font-size: 0.95rem;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--ink-primary);
+}
+
 /* Post-Session Summary */
 .summary-shell {
   flex: 1;

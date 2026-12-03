@@ -30,6 +30,7 @@ interface UseLiveTutorResult {
   tutorCaption: string;
   activeCard: CoachingCard | null;
   savedCards: CoachingCard[];
+  structureStep: number;
   justMastered: boolean;
   hasTrace: boolean;
   startLiveSession: (scenario?: PracticeScenarioId) => Promise<void>;
@@ -145,6 +146,7 @@ export function useLiveTutor(): UseLiveTutorResult {
   const [tutorCaption, setTutorCaption] = useState("");
   const [activeCard, setActiveCard] = useState<CoachingCard | null>(null);
   const [savedCards, setSavedCards] = useState<CoachingCard[]>([]);
+  const [structureStep, setStructureStep] = useState(1);
   const [justMastered, setJustMastered] = useState(false);
   const [hasTrace, setHasTrace] = useState(false);
 
@@ -462,6 +464,28 @@ export function useLiveTutor(): UseLiveTutorResult {
             args,
           });
 
+          if (fc.name === "advance_structure_step") {
+            const rawStep = Number(args.step);
+            const nextStep = Number.isFinite(rawStep)
+              ? Math.min(4, Math.max(1, Math.round(rawStep)))
+              : 1;
+            clearedCardThisTurnRef.current = true;
+            setStructureStep(nextStep);
+            functionResponses.push({
+              id: fc.id,
+              name: fc.name,
+              response: { step: nextStep },
+              scheduling: FunctionResponseScheduling.SILENT,
+            });
+            logEvent("tool.response", {
+              id: fc.id,
+              name: fc.name,
+              step: nextStep,
+              scheduling: "SILENT",
+            });
+            continue;
+          }
+
           if (fc.name === "clear_coaching_card") {
             clearedCardThisTurnRef.current = true;
             clearActiveCardState();
@@ -532,6 +556,7 @@ export function useLiveTutor(): UseLiveTutorResult {
     setTranscript([]);
     clearActiveCardState();
     setSavedCards([]);
+    setStructureStep(1);
     setTutorCaption("");
     setElapsedSeconds(0);
     inputBufferRef.current = "";
@@ -805,6 +830,7 @@ export function useLiveTutor(): UseLiveTutorResult {
     cleanupMediaAndSocket();
     setErrorMessage(null);
     setTutorCaption("");
+    setStructureStep(1);
     clearActiveCardState();
     setStatus("idle");
   }, [cleanupMediaAndSocket, clearActiveCardState]);
@@ -863,6 +889,7 @@ export function useLiveTutor(): UseLiveTutorResult {
     tutorCaption,
     activeCard,
     savedCards,
+    structureStep,
     justMastered,
     hasTrace,
     startLiveSession,

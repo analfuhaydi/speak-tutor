@@ -40,6 +40,10 @@ export function SpeakTutorApp() {
     tutor.status === "connecting" || tutor.status === "live";
   const hasCard = Boolean(tutor.activeCard);
   const isConfirmingEnd = isSessionActive && confirmEnd;
+  const activeScenario = PRACTICE_SCENARIOS.find(
+    (s) => s.id === selectedScenario
+  );
+  const scenarioBeats = activeScenario?.beats ?? [];
 
   useEffect(() => {
     return () => {
@@ -194,6 +198,49 @@ export function SpeakTutorApp() {
             className={`live-stage ${hasCard ? "has-card" : ""}`}
             aria-label="Active speaking session"
           >
+            {scenarioBeats.length > 0 && (
+              <div
+                className="structure-strip"
+                aria-label="Speaking structure progress"
+              >
+                {scenarioBeats.map((beat, idx) => {
+                  const stepNum = idx + 1;
+                  const isDone = tutor.structureStep > stepNum;
+                  const isCurrent = tutor.structureStep === stepNum;
+                  return (
+                    <span key={beat} className="structure-beat-wrap">
+                      {idx > 0 && (
+                        <span className="structure-sep" aria-hidden="true">
+                          {" "}
+                          ·{" "}
+                        </span>
+                      )}
+                      <span
+                        className={`structure-beat ${isCurrent ? "is-current" : ""} ${isDone ? "is-done" : ""}`}
+                        aria-current={isCurrent ? "step" : undefined}
+                      >
+                        {isDone && <Check size={12} aria-hidden="true" />}
+                        <span>{beat}</span>
+                      </span>
+                    </span>
+                  );
+                })}
+                {tutor.structureStep >= 4 && (
+                  <>
+                    <span className="structure-sep" aria-hidden="true">
+                      ·
+                    </span>
+                    <span
+                      className="structure-beat is-current"
+                      aria-current="step"
+                    >
+                      Run-through
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
+
             <div className="voice-anchor">
               <SawtMascot
                 tutorLevel={tutor.tutorLevel}

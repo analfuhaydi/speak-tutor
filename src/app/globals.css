@@ -339,6 +339,44 @@ button:focus-visible,
   padding-top: 8px;
 }
 
+.structure-strip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  font-size: 0.78rem;
+  letter-spacing: -0.005em;
+  color: var(--ink-muted);
+}
+
+.structure-beat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  transition: color 180ms var(--ease-out);
+}
+
+.structure-beat.is-current {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.structure-beat.is-done {
+  color: var(--ink-secondary);
+}
+
+.structure-sep {
+  color: var(--border-strong);
+  user-select: none;
+}
+
 .voice-anchor {
   display: flex;
   align-items: center;

@@ -1,4 +1,4 @@
-import { EndSensitivity, GoogleGenAI, Modality } from "@google/genai";
+import { GoogleGenAI, Modality } from "@google/genai";
 import { NextResponse } from "next/server";
 import {
   buildTutorSystemInstruction,
@@ -62,8 +62,7 @@ export async function POST(request: Request) {
             },
             realtimeInputConfig: {
               automaticActivityDetection: {
-                endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_LOW,
-                silenceDurationMs: 1200,
+                silenceDurationMs: 800,
               },
             },
             systemInstruction: {

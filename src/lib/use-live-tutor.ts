@@ -416,31 +416,31 @@ export function useLiveTutor(): UseLiveTutorResult {
           flushTranscriptLine("tutor", completedTutorText);
           outputBufferRef.current = "";
 
-          // Fallback: if the tutor verbally moved to the next beat without calling a step tool, sync the strip
+          // Fallback: if the tutor verbally moved to the very next beat without calling a step tool, sync +1 step
           if (!stepAdvancedThisTurnRef.current) {
             const current = structureStepRef.current;
             let inferredStep = current;
             if (
-              current < 4 &&
-              /\b(play the investor|test it live|full 30-second pitch|full twenty-second pitch|full pitch|live pitch)\b/i.test(
+              current === 1 &&
+              /\b(beat two|beat 2|move to.*solution|now.*your solution|how does your product solve)\b/i.test(
                 completedTutorText
               )
             ) {
-              inferredStep = 4;
+              inferredStep = 2;
             } else if (
-              current < 3 &&
-              /\b(beat three|beat 3|your edge|competitive edge|unfair advantage)\b/i.test(
+              current === 2 &&
+              /\b(beat three|beat 3|move to.*edge|your edge and|competitive edge|unfair advantage)\b/i.test(
                 completedTutorText
               )
             ) {
               inferredStep = 3;
             } else if (
-              current < 2 &&
-              /\b(beat two|beat 2|your solution|how does your product solve|now.*solution)\b/i.test(
+              current === 3 &&
+              /\b(i'll play the investor|play the investor now|give me your full|full 30-second pitch|full twenty-second pitch)\b/i.test(
                 completedTutorText
               )
             ) {
-              inferredStep = 2;
+              inferredStep = 4;
             }
 
             if (inferredStep > current) {

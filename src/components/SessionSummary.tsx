@@ -46,16 +46,10 @@ export function SessionSummary({
         return `- ${card.naturalVersion} (instead of: ${card.whatYouSaid})`;
       }
       if (card.type === "phrasing_upgrade") {
-        const hasBoth =
-          card.conciseVersion &&
-          card.polishedVersion &&
-          card.conciseVersion !== card.polishedVersion;
-        return hasBoth
-          ? `- Polished: ${card.polishedVersion} | Concise: ${card.conciseVersion}`
-          : `- ${card.polishedVersion}`;
+        return `- ${card.polishedVersion}`;
       }
       if (card.type === "executive_rewrite") {
-        return `- ${card.executivePhrase}${card.whatYouSaid ? ` (instead of: ${card.whatYouSaid})` : ""}`;
+        return `- ${card.executivePhrase}`;
       }
       return `- ${card.word}${card.phoneticHint ? ` — ${card.phoneticHint}` : ""}`;
     });
@@ -120,31 +114,9 @@ export function SessionSummary({
                       ? card.executivePhrase
                       : card.word;
 
-              const altPhrase =
-                card.type === "phrasing_upgrade" &&
-                card.conciseVersion &&
-                card.conciseVersion !== card.polishedVersion
-                  ? `Concise: ${card.conciseVersion}`
-                  : null;
-
-              const context =
-                card.type === "grammar_correction"
-                  ? card.whatYouSaid
-                  : card.type === "executive_rewrite"
-                    ? card.note || card.whatYouSaid
-                    : card.type === "phrasing_upgrade"
-                      ? card.original
-                      : card.phoneticHint;
-
               return (
                 <li key={card.id} className="summary-phrase-item">
                   <span className="summary-phrase-main">{phrase}</span>
-                  {altPhrase && (
-                    <span className="summary-phrase-alt">{altPhrase}</span>
-                  )}
-                  {context && (
-                    <span className="summary-phrase-context">{context}</span>
-                  )}
                 </li>
               );
             })}

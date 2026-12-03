@@ -276,11 +276,7 @@ export function SpeakTutorApp() {
 
             {hasCard && tutor.activeCard ? (
               <div className="center-card-slot">
-                <GenUiCard
-                  key={tutor.activeCard.id}
-                  card={tutor.activeCard}
-                  onDismiss={tutor.dismissCard}
-                />
+                <GenUiCard key={tutor.activeCard.id} card={tutor.activeCard} />
               </div>
             ) : showCueCard ? (
               <div className="center-card-slot">

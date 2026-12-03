@@ -94,15 +94,6 @@ export function SpeakTutorApp() {
     tutor.endSession();
   };
 
-  const liveStatus =
-    tutor.status === "connecting"
-      ? { label: "Connecting…", className: "is-connecting" }
-      : tutor.muted
-        ? { label: "Mic muted", className: "is-muted" }
-        : tutor.tutorSpeaking
-          ? { label: "Speaking", className: "is-speaking" }
-          : { label: "Listening", className: "is-listening" };
-
   return (
     <div className="app-frame">
       <header className="top-bar">
@@ -210,14 +201,6 @@ export function SpeakTutorApp() {
                 compact={hasCard}
                 mastered={tutor.justMastered}
               />
-              <span
-                className={`live-status-pill ${liveStatus.className}`}
-                role="status"
-                aria-live="polite"
-              >
-                <span className="live-status-dot" aria-hidden="true" />
-                <span>{liveStatus.label}</span>
-              </span>
             </div>
 
             {hasCard && tutor.activeCard ? (

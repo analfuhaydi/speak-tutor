@@ -1,4 +1,4 @@
-import { GoogleGenAI, Modality } from "@google/genai";
+import { EndSensitivity, GoogleGenAI, Modality } from "@google/genai";
 import { NextResponse } from "next/server";
 import {
   buildTutorSystemInstruction,
@@ -58,6 +58,12 @@ export async function POST(request: Request) {
                 prebuiltVoiceConfig: {
                   voiceName: "Aoede",
                 },
+              },
+            },
+            realtimeInputConfig: {
+              automaticActivityDetection: {
+                endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_LOW,
+                silenceDurationMs: 1200,
               },
             },
             systemInstruction: {

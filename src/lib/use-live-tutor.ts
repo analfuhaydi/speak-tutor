@@ -161,6 +161,8 @@ export function useLiveTutor(): UseLiveTutorResult {
   const cardShownThisTurnRef = useRef(false);
   const turnHadAudioRef = useRef(false);
   const toolOnlyKindRef = useRef<"card" | "clear" | null>(null);
+  const structureStepRef = useRef(1);
+  const stepAdvancedThisTurnRef = useRef(false);
 
   const traceRef = useRef<SessionTrace | null>(null);
   const sessionStartMsRef = useRef<number>(0);
@@ -409,10 +411,45 @@ export function useLiveTutor(): UseLiveTutorResult {
           flushTranscriptLine("user", inputBufferRef.current);
           inputBufferRef.current = "";
         }
-        if (outputBufferRef.current.trim()) {
-          flushTranscriptLine("tutor", outputBufferRef.current);
+        const completedTutorText = outputBufferRef.current.trim();
+        if (completedTutorText) {
+          flushTranscriptLine("tutor", completedTutorText);
           outputBufferRef.current = "";
+
+          // Fallback: if the tutor verbally moved to the next beat without calling a step tool, sync the strip
+          if (!stepAdvancedThisTurnRef.current) {
+            const current = structureStepRef.current;
+            let inferredStep = current;
+            if (
+              current < 4 &&
+              /\b(play the investor|test it live|full 30-second pitch|full twenty-second pitch|full pitch|live pitch)\b/i.test(
+                completedTutorText
+              )
+            ) {
+              inferredStep = 4;
+            } else if (
+              current < 3 &&
+              /\b(beat three|beat 3|your edge|competitive edge|unfair advantage)\b/i.test(
+                completedTutorText
+              )
+            ) {
+              inferredStep = 3;
+            } else if (
+              current < 2 &&
+              /\b(beat two|beat 2|your solution|how does your product solve|now.*solution)\b/i.test(
+                completedTutorText
+              )
+            ) {
+              inferredStep = 2;
+            }
+
+            if (inferredStep > current) {
+              structureStepRef.current = inferredStep;
+              setStructureStep(inferredStep);
+            }
+          }
         }
+        stepAdvancedThisTurnRef.current = false;
 
         // Safeguard: auto-clear an active card if the conversation moved on and the model forgot to clear it
         if (activeCardRef.current) {
@@ -475,6 +512,8 @@ export function useLiveTutor(): UseLiveTutorResult {
               ? Math.min(4, Math.max(1, Math.round(rawStep)))
               : 1;
             if (!toolOnlyKindRef.current) toolOnlyKindRef.current = "clear";
+            structureStepRef.current = nextStep;
+            stepAdvancedThisTurnRef.current = true;
             setStructureStep(nextStep);
             functionResponses.push({
               id: fc.id,
@@ -495,6 +534,22 @@ export function useLiveTutor(): UseLiveTutorResult {
             toolOnlyKindRef.current = "clear";
             clearActiveCardState();
             setTutorCaption("");
+            const rawNextStep =
+              args.nextStep !== undefined ? Number(args.nextStep) : NaN;
+            if (Number.isFinite(rawNextStep)) {
+              const clamped = Math.min(4, Math.max(1, Math.round(rawNextStep)));
+              structureStepRef.current = clamped;
+              stepAdvancedThisTurnRef.current = true;
+              setStructureStep(clamped);
+            } else if (
+              args.mastered !== false &&
+              !stepAdvancedThisTurnRef.current
+            ) {
+              const autoNext = Math.min(4, structureStepRef.current + 1);
+              structureStepRef.current = autoNext;
+              stepAdvancedThisTurnRef.current = true;
+              setStructureStep(autoNext);
+            }
             if (args.mastered !== false) {
               setJustMastered(true);
               if (masteryTimerRef.current) {
@@ -507,13 +562,14 @@ export function useLiveTutor(): UseLiveTutorResult {
             functionResponses.push({
               id: fc.id,
               name: fc.name,
-              response: { cleared: true },
+              response: { cleared: true, step: structureStepRef.current },
               scheduling: FunctionResponseScheduling.SILENT,
             });
             logEvent("tool.response", {
               id: fc.id,
               name: fc.name,
               cleared: true,
+              step: structureStepRef.current,
               scheduling: "SILENT",
             });
             continue;
@@ -562,6 +618,8 @@ export function useLiveTutor(): UseLiveTutorResult {
     setTranscript([]);
     clearActiveCardState();
     setSavedCards([]);
+    structureStepRef.current = 1;
+    stepAdvancedThisTurnRef.current = false;
     setStructureStep(1);
     setTutorCaption("");
     setElapsedSeconds(0);

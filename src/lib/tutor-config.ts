@@ -209,7 +209,7 @@ export const TUTOR_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: "clear_coaching_card",
     description:
-      "Clear the active coaching card once the speaker has practiced the upgraded phrase or moved on.",
+      "Clear the active coaching card once the speaker has practiced the upgraded phrase or moved on, and optionally advance to the next structure step.",
     behavior: Behavior.NON_BLOCKING,
     parameters: {
       type: Type.OBJECT,
@@ -218,6 +218,11 @@ export const TUTOR_TOOL_DECLARATIONS: FunctionDeclaration[] = [
           type: Type.BOOLEAN,
           description:
             "True if the speaker delivered the upgraded phrase smoothly.",
+        },
+        nextStep: {
+          type: Type.INTEGER,
+          description:
+            "Optional next structure step (2, 3, or 4) when moving to the next beat or live pitch.",
         },
       },
     },

@@ -69,11 +69,17 @@ button:focus-visible {
 }
 
 .top-bar {
+  width: 100%;
   height: 72px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-shrink: 0;
+}
+
+.top-bar.is-idle {
+  max-width: 440px;
+  margin: 0 auto;
 }
 
 .wordmark {
@@ -588,8 +594,12 @@ button:focus-visible {
     height: 84px;
   }
 
+  .top-bar.is-idle,
   .hero-shell {
     max-width: 480px;
+  }
+
+  .hero-shell {
     gap: 40px;
   }
 

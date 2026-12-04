@@ -23,7 +23,7 @@ export function SpeakTutorApp() {
 
   return (
     <div className="app-frame">
-      <header className="top-bar">
+      <header className={`top-bar ${!isSessionActive ? "is-idle" : ""}`}>
         <div className="wordmark">
           {!isSessionActive && (
             <span className="wordmark-mascot" aria-hidden="true">

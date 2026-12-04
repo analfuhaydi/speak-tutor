@@ -32,9 +32,7 @@ export class PcmRecorder {
   private worklet: AudioWorkletNode | null = null;
   private muted = false;
 
-  async start(
-    onChunk: (base64Pcm: string, level: number) => void
-  ): Promise<void> {
+  async start(onChunk: (base64Pcm: string) => void): Promise<void> {
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
@@ -51,18 +49,13 @@ export class PcmRecorder {
     this.worklet = new AudioWorkletNode(this.context, "pcm-capture-processor");
 
     this.worklet.port.onmessage = (
-      event: MessageEvent<{ pcm: ArrayBuffer; level: number }>
+      event: MessageEvent<{ pcm: ArrayBuffer }>
     ) => {
-      if (this.muted) {
-        onChunk("", 0);
-        return;
-      }
-      const base64 = arrayBufferToBase64(event.data.pcm);
-      onChunk(base64, event.data.level);
+      if (this.muted) return;
+      onChunk(arrayBufferToBase64(event.data.pcm));
     };
 
     this.source.connect(this.worklet);
-    // Keep processor active without audible feedback
     const silentGain = this.context.createGain();
     silentGain.gain.value = 0;
     this.worklet.connect(silentGain);
@@ -91,11 +84,18 @@ export class PcmPlayer {
   private context: AudioContext | null = null;
   private nextStartTime = 0;
   private activeSources = new Set<AudioBufferSourceNode>();
-  private onLevelChange?: (level: number, speaking: boolean) => void;
+  private speaking = false;
+  private onSpeakingChange?: (speaking: boolean) => void;
   private readonly sampleRate = 24000;
 
-  constructor(onLevelChange?: (level: number, speaking: boolean) => void) {
-    this.onLevelChange = onLevelChange;
+  constructor(onSpeakingChange?: (speaking: boolean) => void) {
+    this.onSpeakingChange = onSpeakingChange;
+  }
+
+  private setSpeaking(next: boolean) {
+    if (this.speaking === next) return;
+    this.speaking = next;
+    this.onSpeakingChange?.(next);
   }
 
   private createAudioContext(): AudioContext {
@@ -128,15 +128,11 @@ export class PcmPlayer {
     if (int16.length === 0) return;
 
     const float32 = new Float32Array(int16.length);
-    let rmsSum = 0;
     for (let i = 0; i < int16.length; i++) {
-      const sample = int16[i] / 0x8000;
-      float32[i] = sample;
-      rmsSum += sample * sample;
+      float32[i] = int16[i] / 0x8000;
     }
 
-    const rms = Math.sqrt(rmsSum / int16.length);
-    this.onLevelChange?.(Math.min(1, rms * 3.8), true);
+    this.setSpeaking(true);
 
     const buffer = ctx.createBuffer(1, float32.length, this.sampleRate);
     buffer.getChannelData(0).set(float32);
@@ -153,7 +149,7 @@ export class PcmPlayer {
     source.onended = () => {
       this.activeSources.delete(source);
       if (this.activeSources.size === 0) {
-        this.onLevelChange?.(0, false);
+        this.setSpeaking(false);
       }
     };
   }
@@ -170,7 +166,7 @@ export class PcmPlayer {
     if (this.context) {
       this.nextStartTime = this.context.currentTime;
     }
-    this.onLevelChange?.(0, false);
+    this.setSpeaking(false);
   }
 
   close() {

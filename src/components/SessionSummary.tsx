@@ -2,14 +2,11 @@
 
 import { useState } from "react";
 import { Check, Copy, RotateCcw } from "lucide-react";
-import type { CoachingCard } from "@/lib/types";
+import type { PhraseCard } from "@/lib/types";
 
 interface SessionSummaryProps {
   elapsedSeconds: number;
-  cards: CoachingCard[];
-  turnCount: number;
-  hasTrace: boolean;
-  onCopyTrace: () => Promise<boolean>;
+  cards: PhraseCard[];
   onStartNew: () => void;
 }
 
@@ -23,39 +20,15 @@ function formatDuration(seconds: number): string {
 export function SessionSummary({
   elapsedSeconds,
   cards,
-  turnCount,
-  hasTrace,
-  onCopyTrace,
   onStartNew,
 }: SessionSummaryProps) {
-  const [copiedTrace, setCopiedTrace] = useState(false);
   const [copiedPhrases, setCopiedPhrases] = useState(false);
-
-  const handleCopyTrace = async () => {
-    const ok = await onCopyTrace();
-    if (ok) {
-      setCopiedTrace(true);
-      window.setTimeout(() => setCopiedTrace(false), 2000);
-    }
-  };
 
   const handleCopyPhrases = async () => {
     if (cards.length === 0 || !navigator.clipboard) return;
-    const lines = cards.map((card) => {
-      if (card.type === "grammar_correction") {
-        return `- ${card.naturalVersion} (instead of: ${card.whatYouSaid})`;
-      }
-      if (card.type === "phrasing_upgrade") {
-        return `- ${card.polishedVersion}`;
-      }
-      if (card.type === "executive_rewrite") {
-        return `- ${card.executivePhrase}`;
-      }
-      return `- ${card.word}${card.phoneticHint ? ` — ${card.phoneticHint}` : ""}`;
-    });
-
+    const text = cards.map((card) => `- ${card.phrase}`).join("\n");
     try {
-      await navigator.clipboard.writeText(lines.join("\n"));
+      await navigator.clipboard.writeText(text);
       setCopiedPhrases(true);
       window.setTimeout(() => setCopiedPhrases(false), 2000);
     } catch {
@@ -80,10 +53,6 @@ export function SessionSummary({
           <span className="summary-stat-label">Time speaking</span>
         </div>
         <div className="summary-stat">
-          <span className="summary-stat-value">{turnCount}</span>
-          <span className="summary-stat-label">Turns spoken</span>
-        </div>
-        <div className="summary-stat">
           <span className="summary-stat-value">{cards.length}</span>
           <span className="summary-stat-label">Upgrades saved</span>
         </div>
@@ -104,22 +73,11 @@ export function SessionSummary({
             </button>
           </div>
           <ul className="summary-phrase-list">
-            {cards.map((card) => {
-              const phrase =
-                card.type === "grammar_correction"
-                  ? card.naturalVersion
-                  : card.type === "phrasing_upgrade"
-                    ? card.polishedVersion
-                    : card.type === "executive_rewrite"
-                      ? card.executivePhrase
-                      : card.word;
-
-              return (
-                <li key={card.id} className="summary-phrase-item">
-                  <span className="summary-phrase-main">{phrase}</span>
-                </li>
-              );
-            })}
+            {cards.map((card) => (
+              <li key={card.id} className="summary-phrase-item">
+                <span className="summary-phrase-main">{card.phrase}</span>
+              </li>
+            ))}
           </ul>
         </div>
       ) : (
@@ -138,18 +96,6 @@ export function SessionSummary({
           <RotateCcw size={16} />
           <span>Start another session</span>
         </button>
-
-        {hasTrace && (
-          <button
-            id="btn-copy-trace"
-            type="button"
-            className="btn-trace-copy"
-            onClick={() => void handleCopyTrace()}
-          >
-            {copiedTrace ? <Check size={13} /> : <Copy size={13} />}
-            <span>{copiedTrace ? "Call trace copied" : "Copy call trace"}</span>
-          </button>
-        )}
       </div>
     </section>
   );

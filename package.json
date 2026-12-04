@@ -16,7 +16,6 @@
     "react-dom": "19.3.0"
   },
   "devDependencies": {
-    "@shadcn/lint": "^0.2.5",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

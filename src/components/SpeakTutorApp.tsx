@@ -1,18 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import {
-  AlertCircle,
-  Check,
-  Copy,
-  Info,
-  Mic,
-  MicOff,
-  PhoneOff,
-  X,
-} from "lucide-react";
-import { GEMINI_LIVE_MODEL, PRACTICE_SCENARIOS } from "@/lib/tutor-config";
-import type { PracticeScenarioId } from "@/lib/types";
+import { AlertCircle, Check, Info, Mic, MicOff, PhoneOff } from "lucide-react";
+import { GEMINI_LIVE_MODEL, PITCH_BEATS } from "@/lib/tutor-config";
 import { useLiveTutor } from "@/lib/use-live-tutor";
 import { GenUiCard } from "./GenUiCard";
 import { SawtMascot } from "./SawtMascot";
@@ -26,79 +15,12 @@ function formatClock(seconds: number): string {
   return `${m}:${s}`;
 }
 
-const MIC_BAR_WEIGHTS = [0.45, 0.85, 1, 0.8, 0.45];
-
 export function SpeakTutorApp() {
-  const [selectedScenario, setSelectedScenario] =
-    useState<PracticeScenarioId>("pitch");
-  const [copiedErrorTrace, setCopiedErrorTrace] = useState(false);
-  const [confirmEnd, setConfirmEnd] = useState(false);
-  const [cueDismissed, setCueDismissed] = useState(false);
-  const endConfirmTimerRef = useRef<number | null>(null);
-
   const tutor = useLiveTutor();
 
   const isSessionActive =
     tutor.status === "connecting" || tutor.status === "live";
   const hasCard = Boolean(tutor.activeCard);
-  const isConfirmingEnd = isSessionActive && confirmEnd;
-  const activeScenario = PRACTICE_SCENARIOS.find(
-    (s) => s.id === selectedScenario
-  );
-  const scenarioBeats = activeScenario?.beats ?? [];
-  const cueItems = scenarioBeats
-    .map((label, idx) => ({
-      step: idx + 1,
-      label,
-      line: tutor.beatCues[idx + 1] ?? "",
-    }))
-    .filter((item) => Boolean(item.line));
-  const showCueCard =
-    isSessionActive &&
-    tutor.structureStep >= 4 &&
-    !hasCard &&
-    !cueDismissed &&
-    cueItems.length > 0;
-  const hasCenterCard = hasCard || showCueCard;
-
-  useEffect(() => {
-    return () => {
-      if (endConfirmTimerRef.current) {
-        window.clearTimeout(endConfirmTimerRef.current);
-      }
-    };
-  }, []);
-
-  const handleCopyErrorTrace = async () => {
-    const ok = await tutor.copyTrace();
-    if (ok) {
-      setCopiedErrorTrace(true);
-      window.setTimeout(() => setCopiedErrorTrace(false), 2000);
-    }
-  };
-
-  const handleEndSession = () => {
-    const shouldConfirm =
-      tutor.status === "live" && tutor.elapsedSeconds >= 10 && !isConfirmingEnd;
-    if (shouldConfirm) {
-      setConfirmEnd(true);
-      if (endConfirmTimerRef.current) {
-        window.clearTimeout(endConfirmTimerRef.current);
-      }
-      endConfirmTimerRef.current = window.setTimeout(() => {
-        setConfirmEnd(false);
-        endConfirmTimerRef.current = null;
-      }, 3500);
-      return;
-    }
-
-    if (endConfirmTimerRef.current) {
-      window.clearTimeout(endConfirmTimerRef.current);
-      endConfirmTimerRef.current = null;
-    }
-    setConfirmEnd(false);
-    tutor.endSession();
-  };
 
   return (
     <div className="app-frame">
@@ -134,8 +56,8 @@ export function SpeakTutorApp() {
             <div className="hero-copy">
               <h1 className="hero-title">Sound sharper at work.</h1>
               <p className="hero-subtitle">
-                You already speak English. Practice meetings, updates, and tough
-                conversations — and upgrade one phrase at a time.
+                Build your elevator pitch across three quick beats, then test it
+                live — upgrading one phrase at a time.
               </p>
             </div>
 
@@ -163,47 +85,15 @@ export function SpeakTutorApp() {
                   <p className="notice-title">Session paused</p>
                 </div>
                 <p className="notice-body">{tutor.errorMessage}</p>
-                {tutor.hasTrace && (
-                  <button
-                    type="button"
-                    className="btn-trace-copy"
-                    onClick={() => void handleCopyErrorTrace()}
-                  >
-                    {copiedErrorTrace ? <Check size={13} /> : <Copy size={13} />}
-                    <span>
-                      {copiedErrorTrace ? "Trace copied" : "Copy call trace"}
-                    </span>
-                  </button>
-                )}
               </div>
             )}
-
-            <div className="scenario-picker" role="group" aria-label="Practice scenario">
-              {PRACTICE_SCENARIOS.map((scenario) => {
-                const isSelected = selectedScenario === scenario.id;
-                return (
-                  <button
-                    key={scenario.id}
-                    type="button"
-                    className={`scenario-chip ${isSelected ? "is-selected" : ""}`}
-                    aria-pressed={isSelected}
-                    onClick={() => setSelectedScenario(scenario.id)}
-                  >
-                    {scenario.label}
-                  </button>
-                );
-              })}
-            </div>
 
             <div className="hero-actions">
               <button
                 id="btn-start-speaking"
                 type="button"
                 className="btn-primary btn-start"
-                onClick={() => {
-                  setCueDismissed(false);
-                  void tutor.startLiveSession(selectedScenario);
-                }}
+                onClick={() => void tutor.startLiveSession()}
               >
                 <Mic size={18} />
                 <span>Start speaking</span>
@@ -214,96 +104,62 @@ export function SpeakTutorApp() {
 
         {isSessionActive && (
           <section
-            className={`live-stage ${hasCenterCard ? "has-card" : ""}`}
+            className={`live-stage ${hasCard ? "has-card" : ""}`}
             aria-label="Active speaking session"
           >
-            {scenarioBeats.length > 0 && (
-              <div
-                className="structure-strip"
-                aria-label="Speaking structure progress"
-              >
-                {scenarioBeats.map((beat, idx) => {
-                  const stepNum = idx + 1;
-                  const isDone = tutor.structureStep > stepNum;
-                  const isCurrent = tutor.structureStep === stepNum;
-                  return (
-                    <span key={beat} className="structure-beat-wrap">
-                      {idx > 0 && (
-                        <span className="structure-sep" aria-hidden="true">
-                          {" "}
-                          ·{" "}
-                        </span>
-                      )}
-                      <span
-                        className={`structure-beat ${isCurrent ? "is-current" : ""} ${isDone ? "is-done" : ""}`}
-                        aria-current={isCurrent ? "step" : undefined}
-                      >
-                        {isDone && <Check size={12} aria-hidden="true" />}
-                        <span>{beat}</span>
+            <div
+              className="structure-strip"
+              aria-label="Speaking structure progress"
+            >
+              {PITCH_BEATS.map((beat, idx) => {
+                const stepNum = idx + 1;
+                const isDone = tutor.structureStep > stepNum;
+                const isCurrent = tutor.structureStep === stepNum;
+                return (
+                  <span key={beat} className="structure-beat-wrap">
+                    {idx > 0 && (
+                      <span className="structure-sep" aria-hidden="true">
+                        {" "}
+                        ·{" "}
                       </span>
-                    </span>
-                  );
-                })}
-                {tutor.structureStep >= 4 && (
-                  <>
-                    <span className="structure-sep" aria-hidden="true">
-                      ·
-                    </span>
+                    )}
                     <span
-                      className="structure-beat is-current"
-                      aria-current="step"
+                      className={`structure-beat ${isCurrent ? "is-current" : ""} ${isDone ? "is-done" : ""}`}
+                      aria-current={isCurrent ? "step" : undefined}
                     >
-                      Live pitch
+                      {isDone && <Check size={12} aria-hidden="true" />}
+                      <span>{beat}</span>
                     </span>
-                  </>
-                )}
-              </div>
-            )}
+                  </span>
+                );
+              })}
+              {tutor.structureStep >= 4 && (
+                <>
+                  <span className="structure-sep" aria-hidden="true">
+                    ·
+                  </span>
+                  <span
+                    className="structure-beat is-current"
+                    aria-current="step"
+                  >
+                    Live pitch
+                  </span>
+                </>
+              )}
+            </div>
 
             <div className="voice-anchor">
               <SawtMascot
-                tutorLevel={tutor.tutorLevel}
                 tutorSpeaking={tutor.tutorSpeaking}
                 connecting={tutor.status === "connecting"}
-                compact={hasCenterCard}
+                compact={hasCard}
                 mastered={tutor.justMastered}
               />
             </div>
 
-            {hasCard && tutor.activeCard ? (
+            {tutor.activeCard && (
               <div className="center-card-slot">
                 <GenUiCard key={tutor.activeCard.id} card={tutor.activeCard} />
-              </div>
-            ) : showCueCard ? (
-              <div className="center-card-slot">
-                <article
-                  className="gen-card cue-card"
-                  aria-label="Your pitch beats"
-                >
-                  <button
-                    type="button"
-                    className="card-dismiss"
-                    onClick={() => setCueDismissed(true)}
-                    aria-label="Hide cue card"
-                  >
-                    <X size={15} />
-                  </button>
-                  <span className="card-eyebrow">Live pitch cues</span>
-                  <ol className="cue-list">
-                    {cueItems.map((item) => (
-                      <li key={`${item.step}-${item.line}`} className="cue-item">
-                        <span className="cue-label">{item.label}</span>
-                        <span className="cue-line">{item.line}</span>
-                      </li>
-                    ))}
-                  </ol>
-                </article>
-              </div>
-            ) : (
-              <div className="tutor-transcript" aria-live="polite">
-                {tutor.tutorCaption && (
-                  <p className="tutor-transcript-text">{tutor.tutorCaption}</p>
-                )}
               </div>
             )}
 
@@ -320,25 +176,7 @@ export function SpeakTutorApp() {
                   }
                 >
                   {tutor.muted ? <MicOff size={17} /> : <Mic size={17} />}
-                  {tutor.muted ? (
-                    <span>Muted</span>
-                  ) : (
-                    <span className="mic-bars" aria-hidden="true">
-                      {MIC_BAR_WEIGHTS.map((w, i) => {
-                        const h = Math.max(
-                          4,
-                          Math.round(5 + tutor.userLevel * 18 * w)
-                        );
-                        return (
-                          <span
-                            key={i}
-                            className="mic-bar"
-                            style={{ height: `${h}px` }}
-                          />
-                        );
-                      })}
-                    </span>
-                  )}
+                  <span>{tutor.muted ? "Muted" : "Mic"}</span>
                 </button>
 
                 <span className="dock-divider" aria-hidden="true" />
@@ -346,11 +184,11 @@ export function SpeakTutorApp() {
                 <button
                   id="btn-end-session"
                   type="button"
-                  className={`dock-btn dock-btn-end ${isConfirmingEnd ? "is-confirming" : ""}`}
-                  onClick={handleEndSession}
+                  className="dock-btn dock-btn-end"
+                  onClick={tutor.endSession}
                 >
                   <PhoneOff size={17} />
-                  <span>{isConfirmingEnd ? "Tap to end" : "End"}</span>
+                  <span>End</span>
                 </button>
               </div>
             </div>
@@ -361,11 +199,6 @@ export function SpeakTutorApp() {
           <SessionSummary
             elapsedSeconds={tutor.elapsedSeconds}
             cards={tutor.savedCards}
-            turnCount={
-              tutor.transcript.filter((line) => line.speaker === "user").length
-            }
-            hasTrace={tutor.hasTrace}
-            onCopyTrace={tutor.copyTrace}
             onStartNew={tutor.resetToIdle}
           />
         )}

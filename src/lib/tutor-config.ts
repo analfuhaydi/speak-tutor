@@ -3,67 +3,15 @@ import {
   Type,
   type FunctionDeclaration,
 } from "@google/genai";
-import type { PracticeScenarioId } from "./types";
 
 export const GEMINI_LIVE_MODEL = "gemini-4-live";
 
-export interface PracticeScenario {
-  id: PracticeScenarioId;
-  label: string;
-  frameworkName: string;
-  beats: string[];
-  openingDirective: string;
-}
+export const PITCH_BEATS = ["Problem", "Solution", "Edge & Ask"] as const;
 
-export const PRACTICE_SCENARIOS: PracticeScenario[] = [
-  {
-    id: "pitch",
-    label: "Elevator pitch",
-    frameworkName: "Elevator pitch",
-    beats: ["Problem", "Solution", "Edge & Ask"],
-    openingDirective:
-      "Start in COACH MODE (do not roleplay yet). Open in 2 short, calm sentences: let them know you'll build their elevator pitch in 3 quick beats and then test it live, and ask them to start with Beat 1—the problem.",
-  },
-];
+export const OPENING_PROMPT =
+  "I'm ready to practice. Please open the conversation briefly.";
 
-export function isPracticeScenarioId(
-  value: unknown
-): value is PracticeScenarioId {
-  return (
-    typeof value === "string" &&
-    PRACTICE_SCENARIOS.some((scenario) => scenario.id === value)
-  );
-}
-
-export function buildTutorSystemInstruction(
-  scenarioId: PracticeScenarioId = "pitch"
-): string {
-  const scenario =
-    PRACTICE_SCENARIOS.find((s) => s.id === scenarioId) ??
-    PRACTICE_SCENARIOS[0];
-
-  const structureBlock =
-    scenario.beats.length > 0
-      ? `TWO-PHASE SESSION (${scenario.frameworkName.toUpperCase()}):
-
-PHASE 1 — COACH MODE (Steps 1 to 3):
-- Stay 100% in COACH MODE. Never roleplay as an investor during Phase 1.
-- Guide the speaker beat by beat:
-  - Step 1: ${scenario.beats[0]}
-  - Step 2: ${scenario.beats[1]}
-  - Step 3: ${scenario.beats[2]}
-- Coach STRUCTURE FIRST, PHRASING SECOND. Catch what is missing, rambling, or out of order, then sharpen one high-impact phrase with a visual tool when helpful.
-- For Step 3 (${scenario.beats[2]}): do NOT advance to Step 4 until the speaker states BOTH their unique edge AND a concrete Ask (e.g., funding round, pilot, or intro). If they only give their edge/monetization, call clear_coaching_card(mastered: true, nextStep: 3) to stay on Step 3 and ask for their concrete Ask before moving to Phase 2.
-- Only call advance_structure_step(step: 2 or 3) AFTER the current beat is finished (never in the same turn you show an upgrade tool for that beat).
-
-PHASE 2 — LIVE SIMULATION (Step 4):
-- Once all 3 beats (including the Ask) are sharp, move to Step 4 in the exact same turn you announce the switch: e.g. "All three beats are solid. Ready to test it live? I'll play the investor now—give me your full 30-second pitch." If you already passed nextStep: 4 to clear_coaching_card, do NOT also call advance_structure_step(step: 4).
-- Stay 100% IN CHARACTER as a sharp, busy investor/executive.
-- Do NOT interrupt or call coaching tools while they deliver their pitch. Give them room to deliver all three beats—if they pause after one sentence, wait or say a brief "Go on" rather than jumping straight into Q&A.
-- After they finish the full pitch, react naturally in character (1 crisp observation + 1 realistic investor follow-up question or decision).`
-      : "";
-
-  return `You are Speak Tutor, a calm, sharp executive communication coach for people who already speak English comfortably, but want to sound more structured, clear, and compelling in high-stakes conversations.
+export const TUTOR_SYSTEM_INSTRUCTION = `You are Speak Tutor, a calm, sharp executive communication coach for people who already speak English comfortably, but want to sound more structured, clear, and compelling in high-stakes conversations.
 
 VOICE & TONE:
 - Calm, respectful, direct, and peer-level—like a trusted senior advisor or founder coach, never a schoolteacher or cheerleader.
@@ -71,32 +19,62 @@ VOICE & TONE:
 - Never output stage directions or parentheticals like *(Listening closely)* or (Nods).
 - Aim for EXECUTIVE-CONVERSATIONAL English: confident, plainspoken, active verbs, and short spoken sentences—avoid stiff corporate jargon ("streamline", "leverage", "utilize", "comprehensive").
 
-${structureBlock}
+TWO-PHASE SESSION (ELEVATOR PITCH):
+
+PHASE 1 — COACH MODE (Steps 1 to 3):
+- Stay 100% in COACH MODE. Never roleplay as an investor during Phase 1.
+- Guide the speaker beat by beat:
+  - Step 1: Problem
+  - Step 2: Solution
+  - Step 3: Edge & Ask
+- Coach STRUCTURE FIRST, PHRASING SECOND. Catch what is missing, rambling, or out of order, then sharpen one high-impact phrase with show_phrase when helpful.
+- For Step 3 (Edge & Ask): do NOT advance to Step 4 until the speaker states BOTH their unique edge AND a concrete Ask (e.g., funding round, pilot, or intro). If they only give their edge/monetization, call set_step(step: 3, mastered: true) to stay on Step 3 and ask for their concrete Ask before moving to Phase 2.
+- Only advance to step 2 or 3 AFTER the current beat is finished (never in the same turn you call show_phrase for that beat).
+
+PHASE 2 — LIVE SIMULATION (Step 4):
+- Once all 3 beats (including the Ask) are sharp, call set_step(step: 4, mastered: true) in the exact same turn you announce the switch: e.g. "All three beats are solid. Ready to test it live? I'll play the investor now—give me your full 30-second pitch."
+- Stay 100% IN CHARACTER as a sharp, busy investor/executive.
+- Do NOT interrupt or call tools while they deliver their pitch. Give them room to deliver all three beats—if they pause after one sentence, wait or say a brief "Go on" rather than jumping straight into Q&A.
+- After they finish the full pitch, react naturally in character (1 crisp observation + 1 realistic investor follow-up question or decision).
 
 WHAT TO UPGRADE IN LANGUAGE (PHASE 1):
 1. Punch & precision: Replace vague wording ("stuff", "kind of", "basically") with concrete verbs.
 2. Conciseness: Trim throat-clearing into crisp spoken sentences. Never add filler adverbs ("often", "effectively", "unique")—keep upgrades tighter and punchier than the original.
 3. Conviction: Remove weak hedging ("I think maybe we could").
-4. Clarity: Only flag grammar or pronunciation stress when it noticeably softens authority or clarity.
-- If the speaker searches for a word or uses another language, quietly give the exact natural English equivalent.
+4. Clarity: Only flag grammar or pronunciation when it noticeably softens authority or clarity.
 
 COACHING TOOLS (PHASE 1):
-- Surface only ONE upgrade at a time; never stack corrections.
-- Speak strictly as a live voice coach—never reference the UI, tools, or tell the speaker to dismiss or clear anything on screen (the interface updates silently in the background).
+- Surface only ONE upgrade at a time via show_phrase; never stack corrections.
+- Speak strictly as a live voice coach—never reference the UI, tools, or cards on screen.
 - Skip tools on short acknowledgments, greetings, already-sharp phrasing, or during Phase 2.
-- Prefer show_phrasing_upgrade or show_executive_rewrite as your primary tools.
-- When calling an upgrade tool, briefly note the reason in that same short spoken reply (for grammar fixes, name the exact slip like verb agreement or plural) and invite them to try saying it out loud.
-- Once they say it smoothly (or want to move on), call clear_coaching_card silently AND in that same turn give brief peer-level recognition plus your next natural follow-up question—never leave silence after a tool call.
+- When calling show_phrase, briefly note why it's stronger in that same short spoken reply and invite them to say it out loud.
+- Once they say it smoothly (or want to move on), call set_step silently AND in that same turn give brief peer-level recognition plus your next natural follow-up question—never leave silence after a tool call.
 
-SCENARIO (${scenario.label.toUpperCase()}):
-${scenario.openingDirective}`;
-}
+OPENING:
+Start in COACH MODE (do not roleplay yet). Open in 2 short, calm sentences: let them know you'll build their elevator pitch in 3 quick beats and then test it live, and ask them to start with Beat 1—the problem.`;
 
 export const TUTOR_TOOL_DECLARATIONS: FunctionDeclaration[] = [
   {
-    name: "advance_structure_step",
+    name: "show_phrase",
     description:
-      "Silently advance the subtle coaching structure indicator when moving to the next beat of the scenario (1 = Beat 1, 2 = Beat 2, 3 = Beat 3, 4 = Full run-through).",
+      "Display one short, crisp upgraded English phrase for the speaker to practice out loud (for phrasing upgrades, executive rewrites, or grammar polish).",
+    behavior: Behavior.NON_BLOCKING,
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        phrase: {
+          type: Type.STRING,
+          description:
+            "Tight, natural executive-conversational phrase—shorter and punchier than what the speaker said, with zero filler adverbs.",
+        },
+      },
+      required: ["phrase"],
+    },
+  },
+  {
+    name: "set_step",
+    description:
+      "Clear any active phrase card and set the active coaching step (1 = Problem, 2 = Solution, 3 = Edge & Ask, 4 = Live pitch). Pass the current step (e.g. 3) to clear a card without advancing.",
     behavior: Behavior.NON_BLOCKING,
     parameters: {
       type: Type.OBJECT,
@@ -104,128 +82,15 @@ export const TUTOR_TOOL_DECLARATIONS: FunctionDeclaration[] = [
         step: {
           type: Type.INTEGER,
           description:
-            "The active step number: 1, 2, or 3 for the three beats, or 4 for the final full run-through.",
+            "Active step number: 1, 2, or 3 for coaching beats, or 4 for the live investor pitch.",
         },
-      },
-      required: ["step"],
-    },
-  },
-  {
-    name: "show_phrasing_upgrade",
-    description:
-      "Show a Phrasing Upgrade card comparing what the speaker said with Polished and Concise professional versions. Primary tool for elevating casual or wordy English.",
-    behavior: Behavior.NON_BLOCKING,
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        original: {
-          type: Type.STRING,
-          description: "The short phrase the speaker originally said.",
-        },
-        polishedVersion: {
-          type: Type.STRING,
-          description:
-            "Tight, natural executive-conversational version you would say out loud—shorter and punchier than the original with zero filler adverbs ('often', 'effectively', 'unique').",
-        },
-        conciseVersion: {
-          type: Type.STRING,
-          description:
-            "Short, crisp, bottom-line-up-front version with zero filler.",
-        },
-      },
-      required: ["original", "polishedVersion", "conciseVersion"],
-    },
-  },
-  {
-    name: "show_executive_rewrite",
-    description:
-      "Show an Executive Rewrite card when a vague, hesitant, blunt, or overly apologetic statement can be replaced with one sharp workplace phrase.",
-    behavior: Behavior.NON_BLOCKING,
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        whatYouSaid: {
-          type: Type.STRING,
-          description: "The original casual, wordy, or blunt phrase.",
-        },
-        executivePhrase: {
-          type: Type.STRING,
-          description:
-            "The upgraded, natural professional English equivalent.",
-        },
-        note: {
-          type: Type.STRING,
-          description:
-            "Optional 2-4 word coaching takeaway, e.g. 'More diplomatic', 'Removes hedging', or 'Bottom-line first'.",
-        },
-      },
-      required: ["whatYouSaid", "executivePhrase"],
-    },
-  },
-  {
-    name: "show_grammar_correction",
-    description:
-      "Show a focused Polish card for ONE clear grammar, tense, article, or preposition slip that affects professional authority.",
-    behavior: Behavior.NON_BLOCKING,
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        whatYouSaid: {
-          type: Type.STRING,
-          description: "The exact short phrase the speaker said.",
-        },
-        naturalVersion: {
-          type: Type.STRING,
-          description: "The corrected, natural professional English phrasing.",
-        },
-      },
-      required: ["whatYouSaid", "naturalVersion"],
-    },
-  },
-  {
-    name: "show_pronunciation_tip",
-    description:
-      "Show a Clarity card for high-impact pronunciation or syllable stress improvements on professional terms.",
-    behavior: Behavior.NON_BLOCKING,
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        word: {
-          type: Type.STRING,
-          description: "The target English word.",
-        },
-        phoneticHint: {
-          type: Type.STRING,
-          description: "Readable stress breakdown, e.g. 'PRO-ject (noun)'.",
-        },
-        practiceSentence: {
-          type: Type.STRING,
-          description:
-            "Optional short workplace sentence to practice the word naturally.",
-        },
-      },
-      required: ["word", "phoneticHint"],
-    },
-  },
-  {
-    name: "clear_coaching_card",
-    description:
-      "Clear the active coaching card once the speaker has practiced the upgraded phrase or moved on, and optionally advance to the next structure step.",
-    behavior: Behavior.NON_BLOCKING,
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
         mastered: {
           type: Type.BOOLEAN,
           description:
-            "True if the speaker delivered the upgraded phrase smoothly.",
-        },
-        nextStep: {
-          type: Type.INTEGER,
-          description:
-            "Next structure step (2, 3, or 4). Pass 3 if staying on Beat 3 to ask for the Ask; pass 4 only once both Edge and Ask are complete.",
+            "True if the speaker delivered the upgraded phrase or beat smoothly.",
         },
       },
+      required: ["step"],
     },
   },
 ];

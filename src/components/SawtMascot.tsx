@@ -1,7 +1,6 @@
 "use client";
 
 interface SawtMascotProps {
-  tutorLevel: number;
   tutorSpeaking: boolean;
   connecting?: boolean;
   compact?: boolean;
@@ -9,14 +8,11 @@ interface SawtMascotProps {
 }
 
 export function SawtMascot({
-  tutorLevel,
   tutorSpeaking,
   connecting = false,
   compact = false,
   mastered = false,
 }: SawtMascotProps) {
-  const headScale = tutorSpeaking ? 1 + tutorLevel * 0.08 : 1;
-
   const stateClass = [
     "sawt-stack",
     connecting ? "is-connecting" : "",
@@ -29,14 +25,7 @@ export function SawtMascot({
 
   return (
     <div className={stateClass} aria-label="Sawt tutor mascot">
-      <div
-        className="sawt-head"
-        style={
-          tutorSpeaking
-            ? { transform: `scale(${headScale.toFixed(3)})` }
-            : undefined
-        }
-      >
+      <div className="sawt-head">
         <div className="sawt-eyes" aria-hidden="true">
           <span className="sawt-eye" />
           <span className="sawt-eye" />

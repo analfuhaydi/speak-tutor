@@ -1,14 +1,12 @@
 import { GoogleGenAI, Modality } from "@google/genai";
 import { NextResponse } from "next/server";
 import {
-  buildTutorSystemInstruction,
   GEMINI_LIVE_MODEL,
-  isPracticeScenarioId,
+  TUTOR_SYSTEM_INSTRUCTION,
   TUTOR_TOOL_DECLARATIONS,
 } from "@/lib/tutor-config";
-import type { PracticeScenarioId } from "@/lib/types";
 
-export async function POST(request: Request) {
+export async function POST() {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
 
   if (!apiKey) {
@@ -17,21 +15,8 @@ export async function POST(request: Request) {
         configured: false,
         error: "GEMINI_API_KEY is not configured on the server.",
       },
-      {
-        status: 503,
-        headers: { "Cache-Control": "no-store" },
-      }
+      { status: 503, headers: { "Cache-Control": "no-store" } }
     );
-  }
-
-  let scenario: PracticeScenarioId = "pitch";
-  try {
-    const body = (await request.json()) as { scenario?: unknown };
-    if (isPracticeScenarioId(body?.scenario)) {
-      scenario = body.scenario;
-    }
-  } catch {
-    // Empty or non-JSON body defaults to pitch
   }
 
   try {
@@ -66,15 +51,9 @@ export async function POST(request: Request) {
               },
             },
             systemInstruction: {
-              parts: [{ text: buildTutorSystemInstruction(scenario) }],
+              parts: [{ text: TUTOR_SYSTEM_INSTRUCTION }],
             },
-            tools: [
-              {
-                functionDeclarations: TUTOR_TOOL_DECLARATIONS,
-              },
-            ],
-            inputAudioTranscription: {},
-            outputAudioTranscription: {},
+            tools: [{ functionDeclarations: TUTOR_TOOL_DECLARATIONS }],
             contextWindowCompression: {
               slidingWindow: {},
             },
@@ -92,12 +71,8 @@ export async function POST(request: Request) {
         configured: true,
         token: token.name,
         model: GEMINI_LIVE_MODEL,
-        expiresAt: expireTime,
       },
-      {
-        status: 200,
-        headers: { "Cache-Control": "no-store" },
-      }
+      { status: 200, headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {
     console.error("Failed to create Gemini Live ephemeral token:", err);
@@ -107,10 +82,7 @@ export async function POST(request: Request) {
         error:
           "Could not start a Gemini 4 Live session. Please verify your GEMINI_API_KEY and Live API access.",
       },
-      {
-        status: 500,
-        headers: { "Cache-Control": "no-store" },
-      }
+      { status: 500, headers: { "Cache-Control": "no-store" } }
     );
   }
 }

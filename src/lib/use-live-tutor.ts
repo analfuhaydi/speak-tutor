@@ -59,6 +59,7 @@ declare global {
 }
 
 const MAX_TURNS_BEFORE_AUTO_CLEAR = 3;
+const SILENT_NUDGE_FALLBACK_MS = 2200;
 
 function makeId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -106,6 +107,9 @@ function buildSilentNudgeText(nudge: PendingSilentNudge): string {
   }
   if (nudge.nextStep >= 4) {
     return "Briefly recognize that delivery, announce that all three beats are solid and you'll play the investor now, and invite me to deliver my full 30-second pitch—do not call any more tools.";
+  }
+  if (nudge.nextStep === 3) {
+    return "Briefly acknowledge that delivery and ask your next follow-up question for Beat 3 (make sure both the unique edge and a concrete Ask are covered before moving to the live pitch).";
   }
   return "Briefly acknowledge that delivery and ask your next follow-up question.";
 }
@@ -208,6 +212,8 @@ export function useLiveTutor(): UseLiveTutorResult {
   const cardShownThisTurnRef = useRef(false);
   const turnHadAudioRef = useRef(false);
   const toolOnlyKindRef = useRef<PendingSilentNudge | null>(null);
+  const toolTriggeredReplyRef = useRef(false);
+  const silentNudgeTimerRef = useRef<number | null>(null);
   const structureStepRef = useRef(1);
   const stepAdvancedThisTurnRef = useRef(false);
 
@@ -276,6 +282,13 @@ export function useLiveTutor(): UseLiveTutorResult {
     []
   );
 
+  const clearSilentNudgeTimer = useCallback(() => {
+    if (silentNudgeTimerRef.current) {
+      window.clearTimeout(silentNudgeTimerRef.current);
+      silentNudgeTimerRef.current = null;
+    }
+  }, []);
+
   const clearActiveCardState = useCallback(() => {
     activeCardRef.current = null;
     turnsWithActiveCardRef.current = 0;
@@ -285,6 +298,8 @@ export function useLiveTutor(): UseLiveTutorResult {
 
   const cleanupMediaAndSocket = useCallback(() => {
     attemptIdRef.current += 1;
+    clearSilentNudgeTimer();
+    toolTriggeredReplyRef.current = false;
 
     recorderRef.current?.stop();
     recorderRef.current = null;
@@ -305,7 +320,7 @@ export function useLiveTutor(): UseLiveTutorResult {
     setTutorLevel(0);
     setTutorSpeaking(false);
     setMuted(false);
-  }, []);
+  }, [clearSilentNudgeTimer]);
 
   useEffect(() => {
     const handleUnload = () => {
@@ -436,6 +451,7 @@ export function useLiveTutor(): UseLiveTutorResult {
                 });
               }
             }
+            clearSilentNudgeTimer();
             turnHadAudioRef.current = true;
             playerRef.current?.enqueue(inlineData.data);
           } else if (part.text) {
@@ -449,6 +465,7 @@ export function useLiveTutor(): UseLiveTutorResult {
 
       // Track user speech transcript and clear stale tutor caption once learner starts speaking
       if (sc?.inputTranscription?.text) {
+        clearSilentNudgeTimer();
         if (!outputBufferRef.current.trim()) {
           setTutorCaption("");
         }
@@ -457,6 +474,7 @@ export function useLiveTutor(): UseLiveTutorResult {
 
       // Display live tutor transcript
       if (sc?.outputTranscription?.text) {
+        clearSilentNudgeTimer();
         turnHadAudioRef.current = true;
         if (inputBufferRef.current.trim()) {
           flushTranscriptLine("user", inputBufferRef.current);
@@ -540,38 +558,66 @@ export function useLiveTutor(): UseLiveTutorResult {
           }
         }
 
-        // Safeguard: if the model called a silent tool and ended its turn without speaking, prompt it to speak
+        // Safeguard: if the model called a tool and ended its turn without speaking, prompt it to speak.
+        // When WHEN_IDLE was already sent on the tool response, wait briefly for the automatic reply first.
         const pendingNudge = !turnHadAudioRef.current
           ? toolOnlyKindRef.current
           : null;
+        const triggeredViaTool = toolTriggeredReplyRef.current;
         toolOnlyKindRef.current = null;
         turnHadAudioRef.current = false;
+        toolTriggeredReplyRef.current = false;
 
         if (pendingNudge && sessionRef.current) {
-          logEvent("client.silent_tool_nudge", {
-            kind: pendingNudge.kind,
-            ...(pendingNudge.kind === "card"
-              ? { cardType: pendingNudge.cardType }
-              : { nextStep: pendingNudge.nextStep }),
-          });
-          const nudgeText = buildSilentNudgeText(pendingNudge);
-          sessionRef.current.sendClientContent({
-            turns: [
-              {
-                role: "user",
-                parts: [{ text: nudgeText }],
-              },
-            ],
-            turnComplete: true,
-          });
+          const sendNudge = () => {
+            if (!sessionRef.current) return;
+            logEvent("client.silent_tool_nudge", {
+              kind: pendingNudge.kind,
+              ...(pendingNudge.kind === "card"
+                ? { cardType: pendingNudge.cardType }
+                : { nextStep: pendingNudge.nextStep }),
+            });
+            const nudgeText = buildSilentNudgeText(pendingNudge);
+            sessionRef.current.sendClientContent({
+              turns: [
+                {
+                  role: "user",
+                  parts: [{ text: nudgeText }],
+                },
+              ],
+              turnComplete: true,
+            });
+          };
+
+          if (triggeredViaTool) {
+            clearSilentNudgeTimer();
+            const expectedAttempt = attemptIdRef.current;
+            silentNudgeTimerRef.current = window.setTimeout(() => {
+              silentNudgeTimerRef.current = null;
+              if (attemptIdRef.current !== expectedAttempt) return;
+              sendNudge();
+            }, SILENT_NUDGE_FALLBACK_MS);
+          } else {
+            sendNudge();
+          }
         }
       }
 
       // Non-blocking Gen-UI tool calls (one focused card at a time)
       if (message.toolCall?.functionCalls?.length) {
+        clearSilentNudgeTimer();
+        const functionCalls = message.toolCall.functionCalls;
         const functionResponses = [];
 
-        for (const fc of message.toolCall.functionCalls) {
+        for (let i = 0; i < functionCalls.length; i += 1) {
+          const fc = functionCalls[i];
+          const isLastCall = i === functionCalls.length - 1;
+          const shouldTriggerReply = !turnHadAudioRef.current && isLastCall;
+          const scheduling = shouldTriggerReply
+            ? FunctionResponseScheduling.WHEN_IDLE
+            : FunctionResponseScheduling.SILENT;
+          const schedulingLabel = shouldTriggerReply ? "WHEN_IDLE" : "SILENT";
+
           if (traceRef.current) {
             traceRef.current.metrics.toolCalls += 1;
           }
@@ -594,17 +640,27 @@ export function useLiveTutor(): UseLiveTutorResult {
             } else if (toolOnlyKindRef.current.kind === "clear") {
               toolOnlyKindRef.current = { kind: "clear", nextStep };
             }
+            if (shouldTriggerReply) {
+              toolTriggeredReplyRef.current = true;
+            }
+            const nextAction =
+              shouldTriggerReply && toolOnlyKindRef.current
+                ? buildSilentNudgeText(toolOnlyKindRef.current)
+                : undefined;
             functionResponses.push({
               id: fc.id,
               name: fc.name,
-              response: { step: nextStep },
-              scheduling: FunctionResponseScheduling.SILENT,
+              response: {
+                step: nextStep,
+                ...(nextAction ? { nextAction } : {}),
+              },
+              scheduling,
             });
             logEvent("tool.response", {
               id: fc.id,
               name: fc.name,
               step: nextStep,
-              scheduling: "SILENT",
+              scheduling: schedulingLabel,
             });
             continue;
           }
@@ -630,6 +686,9 @@ export function useLiveTutor(): UseLiveTutorResult {
               kind: "clear",
               nextStep: structureStepRef.current,
             };
+            if (shouldTriggerReply) {
+              toolTriggeredReplyRef.current = true;
+            }
             if (args.mastered !== false) {
               setJustMastered(true);
               if (masteryTimerRef.current) {
@@ -639,18 +698,25 @@ export function useLiveTutor(): UseLiveTutorResult {
                 setJustMastered(false);
               }, 1600);
             }
+            const nextAction = shouldTriggerReply
+              ? buildSilentNudgeText(toolOnlyKindRef.current)
+              : undefined;
             functionResponses.push({
               id: fc.id,
               name: fc.name,
-              response: { cleared: true, step: structureStepRef.current },
-              scheduling: FunctionResponseScheduling.SILENT,
+              response: {
+                cleared: true,
+                step: structureStepRef.current,
+                ...(nextAction ? { nextAction } : {}),
+              },
+              scheduling,
             });
             logEvent("tool.response", {
               id: fc.id,
               name: fc.name,
               cleared: true,
               step: structureStepRef.current,
-              scheduling: "SILENT",
+              scheduling: schedulingLabel,
             });
             continue;
           }
@@ -669,17 +735,33 @@ export function useLiveTutor(): UseLiveTutorResult {
               ...prev.filter((existing) => getCardKey(existing) !== cardKey),
             ]);
           }
+          if (shouldTriggerReply && card) {
+            toolTriggeredReplyRef.current = true;
+          }
+          const cardScheduling =
+            shouldTriggerReply && card
+              ? FunctionResponseScheduling.WHEN_IDLE
+              : FunctionResponseScheduling.SILENT;
+          const cardSchedulingLabel =
+            shouldTriggerReply && card ? "WHEN_IDLE" : "SILENT";
+          const nextAction =
+            shouldTriggerReply && card && toolOnlyKindRef.current
+              ? buildSilentNudgeText(toolOnlyKindRef.current)
+              : undefined;
           functionResponses.push({
             id: fc.id,
             name: fc.name,
-            response: { rendered: Boolean(card) },
-            scheduling: FunctionResponseScheduling.SILENT,
+            response: {
+              rendered: Boolean(card),
+              ...(nextAction ? { nextAction } : {}),
+            },
+            scheduling: cardScheduling,
           });
           logEvent("tool.response", {
             id: fc.id,
             name: fc.name,
             rendered: Boolean(card),
-            scheduling: "SILENT",
+            scheduling: cardSchedulingLabel,
           });
         }
 
@@ -691,6 +773,7 @@ export function useLiveTutor(): UseLiveTutorResult {
     [
       advanceStructureStepTo,
       clearActiveCardState,
+      clearSilentNudgeTimer,
       flushTranscriptLine,
       logEvent,
       recordBeatCueFromCard,

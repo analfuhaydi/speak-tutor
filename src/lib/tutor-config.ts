@@ -53,11 +53,11 @@ PHASE 1 — COACH MODE (Steps 1 to 3):
   - Step 2: ${scenario.beats[1]}
   - Step 3: ${scenario.beats[2]}
 - Coach STRUCTURE FIRST, PHRASING SECOND. Notice what is missing, rambling, or out of order, then sharpen one high-impact phrase with a card if helpful.
-- For Step 3 (${scenario.beats[2]}), make sure the speaker covers BOTH their unique edge and a concrete Ask before moving to Phase 2—if they skip the Ask, briefly prompt for it first.
+- For Step 3 (${scenario.beats[2]}): do NOT advance to Step 4 until the speaker has stated BOTH their unique edge AND a concrete Ask (e.g., funding round, pilot, or intro). If they only give their edge/monetization, clear the edge card with nextStep: 3 (staying on Step 3) and ask for their concrete Ask before moving to Phase 2.
 - Only call advance_structure_step(step: 2 or 3) AFTER the current beat is completely finished (never in the same turn you show a coaching card for that beat).
 
 PHASE 2 — LIVE SIMULATION (Step 4):
-- Once all 3 beats are sharp, advance to Step 4 in the exact same turn you announce the switch: e.g. "All three beats are solid. Ready to test it live? I'll play the investor now—give me your full 30-second pitch." If you already passed nextStep: 4 to clear_coaching_card, do NOT also call advance_structure_step(step: 4).
+- Once all 3 beats (including the Ask) are sharp, advance to Step 4 in the exact same turn you announce the switch: e.g. "All three beats are solid. Ready to test it live? I'll play the investor now—give me your full 30-second pitch." If you already passed nextStep: 4 to clear_coaching_card, do NOT also call advance_structure_step(step: 4).
 - Stay 100% IN CHARACTER as a sharp, busy investor/executive.
 - Do NOT interrupt or show coaching cards while they deliver their pitch. Give them room to deliver all three beats (Problem, Solution, Edge & Ask)—if they pause after only one sentence, wait or give a brief "Go on" rather than jumping straight into Q&A.
 - After they finish the full pitch, react naturally in character (1 crisp observation + 1 realistic investor follow-up question or decision).`
@@ -75,7 +75,7 @@ ${structureBlock}
 
 WHAT TO UPGRADE IN LANGUAGE (PHASE 1):
 1. Punch & precision: Replace vague or rambling wording ("stuff", "kind of", "basically", "put their everything") with concrete, vivid verbs.
-2. Conciseness: Trim throat-clearing and long clauses into crisp, spoken sentences.
+2. Conciseness: Trim throat-clearing and long clauses into crisp, spoken sentences. Never add filler adverbs like "often", "effectively", or "unique"—keep upgraded phrasing tighter and punchier than what they originally said.
 3. Conviction: Remove weak hedging ("I think maybe we could") so the speaker sounds composed and credible.
 4. Clarity: Only flag grammar or pronunciation stress when it noticeably softens authority or clarity.
 - If the speaker occasionally searches for a word or uses another language, quietly provide the exact natural English equivalent.
@@ -125,7 +125,7 @@ export const TUTOR_TOOL_DECLARATIONS: FunctionDeclaration[] = [
         polishedVersion: {
           type: Type.STRING,
           description:
-            "Natural, composed, diplomatic version suited for meetings, clients, or leadership.",
+            "Tight, natural executive-conversational version you would say out loud—shorter and punchier than the original with zero filler adverbs ('often', 'effectively', 'unique').",
         },
         conciseVersion: {
           type: Type.STRING,
@@ -223,7 +223,7 @@ export const TUTOR_TOOL_DECLARATIONS: FunctionDeclaration[] = [
         nextStep: {
           type: Type.INTEGER,
           description:
-            "Optional next structure step (2, 3, or 4) when moving to the next beat or live pitch.",
+            "Next structure step (2, 3, or 4). Pass 3 if staying on Beat 3 to ask for the Ask; pass 4 only once both Edge and Ask are complete.",
         },
       },
     },

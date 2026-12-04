@@ -21,6 +21,8 @@ interface UseLiveTutorResult {
   activeCard: PhraseCard | null;
   structureStep: number;
   justMastered: boolean;
+  justCompletedBeat: number | null;
+  getAudioLevel: () => { user: number; tutor: number };
   startLiveSession: () => Promise<void>;
   endSession: () => void;
   toggleMute: () => void;
@@ -42,11 +44,16 @@ export function useLiveTutor(): UseLiveTutorResult {
   const [activeCard, setActiveCard] = useState<PhraseCard | null>(null);
   const [structureStep, setStructureStep] = useState(1);
   const [justMastered, setJustMastered] = useState(false);
+  const [justCompletedBeat, setJustCompletedBeat] = useState<number | null>(
+    null
+  );
 
   const sessionRef = useRef<Session | null>(null);
   const recorderRef = useRef<PcmRecorder | null>(null);
   const playerRef = useRef<PcmPlayer | null>(null);
   const activeCardRef = useRef<PhraseCard | null>(null);
+  const structureStepRef = useRef(1);
+  const userLevelRef = useRef(0);
   const turnsWithActiveCardRef = useRef(0);
   const cardShownThisTurnRef = useRef(false);
   const turnHadAudioRef = useRef(false);
@@ -83,9 +90,18 @@ export function useLiveTutor(): UseLiveTutorResult {
       sessionRef.current = null;
     }
 
+    userLevelRef.current = 0;
     setTutorSpeaking(false);
     setJustMastered(false);
+    setJustCompletedBeat(null);
     setMuted(false);
+  }, []);
+
+  const getAudioLevel = useCallback(() => {
+    return {
+      user: userLevelRef.current,
+      tutor: playerRef.current?.getLevel() ?? 0,
+    };
   }, []);
 
   useEffect(() => cleanupMediaAndSocket, [cleanupMediaAndSocket]);
@@ -152,15 +168,22 @@ export function useLiveTutor(): UseLiveTutorResult {
             const nextStep = Number.isFinite(rawStep)
               ? Math.min(4, Math.max(1, Math.round(rawStep)))
               : 1;
+            const prevStep = structureStepRef.current;
+            structureStepRef.current = nextStep;
             setStructureStep(nextStep);
 
-            if (args.mastered === true) {
+            const completedBeat = nextStep > prevStep ? prevStep : null;
+            if (args.mastered === true || completedBeat !== null) {
               setJustMastered(true);
+              if (completedBeat !== null) {
+                setJustCompletedBeat(completedBeat);
+              }
               if (masteryTimerRef.current) {
                 window.clearTimeout(masteryTimerRef.current);
               }
               masteryTimerRef.current = window.setTimeout(() => {
                 setJustMastered(false);
+                setJustCompletedBeat(null);
                 masteryTimerRef.current = null;
               }, 1600);
             }
@@ -229,6 +252,7 @@ export function useLiveTutor(): UseLiveTutorResult {
     setErrorMessage(null);
     setNeedsApiKey(false);
     clearActiveCard();
+    structureStepRef.current = 1;
     setStructureStep(1);
     setElapsedSeconds(0);
     turnHadAudioRef.current = false;
@@ -246,15 +270,21 @@ export function useLiveTutor(): UseLiveTutorResult {
       const recorder = new PcmRecorder();
       recorderRef.current = recorder;
 
-      const micPromise = recorder.start((base64Pcm) => {
-        if (attemptId !== attemptIdRef.current) return;
-        sessionRef.current?.sendRealtimeInput({
-          audio: {
-            data: base64Pcm,
-            mimeType: "audio/pcm;rate=16000",
-          },
-        });
-      });
+      const micPromise = recorder.start(
+        (base64Pcm) => {
+          if (attemptId !== attemptIdRef.current) return;
+          sessionRef.current?.sendRealtimeInput({
+            audio: {
+              data: base64Pcm,
+              mimeType: "audio/pcm;rate=16000",
+            },
+          });
+        },
+        (level) => {
+          if (attemptId !== attemptIdRef.current) return;
+          userLevelRef.current = level;
+        }
+      );
 
       const connectPromise = fetch("/api/live-token", { method: "POST" }).then(
         async (res) => {
@@ -299,6 +329,7 @@ export function useLiveTutor(): UseLiveTutorResult {
                 if (attemptId !== attemptIdRef.current) return;
                 cleanupMediaAndSocket();
                 clearActiveCard();
+                structureStepRef.current = 1;
                 setStructureStep(1);
                 setStatus((prev) => (prev === "live" ? "idle" : prev));
               },
@@ -382,6 +413,7 @@ export function useLiveTutor(): UseLiveTutorResult {
   const endSession = useCallback(() => {
     cleanupMediaAndSocket();
     clearActiveCard();
+    structureStepRef.current = 1;
     setStructureStep(1);
     setErrorMessage(null);
     setStatus("idle");
@@ -405,6 +437,8 @@ export function useLiveTutor(): UseLiveTutorResult {
     activeCard,
     structureStep,
     justMastered,
+    justCompletedBeat,
+    getAudioLevel,
     startLiveSession,
     endSession,
     toggleMute,

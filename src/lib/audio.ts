@@ -31,8 +31,13 @@ export class PcmRecorder {
   private source: MediaStreamAudioSourceNode | null = null;
   private worklet: AudioWorkletNode | null = null;
   private muted = false;
+  private onLevel?: (level: number) => void;
 
-  async start(onChunk: (base64Pcm: string) => void): Promise<void> {
+  async start(
+    onChunk: (base64Pcm: string) => void,
+    onLevel?: (level: number) => void
+  ): Promise<void> {
+    this.onLevel = onLevel;
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: 1,
@@ -51,8 +56,24 @@ export class PcmRecorder {
     this.worklet.port.onmessage = (
       event: MessageEvent<{ pcm: ArrayBuffer }>
     ) => {
-      if (this.muted) return;
-      onChunk(arrayBufferToBase64(event.data.pcm));
+      if (this.muted) {
+        this.onLevel?.(0);
+        return;
+      }
+      const pcm = event.data.pcm;
+      if (this.onLevel) {
+        const samples = new Int16Array(pcm);
+        let sumSq = 0;
+        let count = 0;
+        for (let i = 0; i < samples.length; i += 4) {
+          const n = samples[i] / 0x8000;
+          sumSq += n * n;
+          count += 1;
+        }
+        const rms = count > 0 ? Math.sqrt(sumSq / count) : 0;
+        this.onLevel(Math.min(1, rms * 6.5));
+      }
+      onChunk(arrayBufferToBase64(pcm));
     };
 
     this.source.connect(this.worklet);
@@ -64,9 +85,14 @@ export class PcmRecorder {
 
   setMuted(muted: boolean) {
     this.muted = muted;
+    if (muted) {
+      this.onLevel?.(0);
+    }
   }
 
   stop() {
+    this.onLevel?.(0);
+    this.onLevel = undefined;
     this.worklet?.disconnect();
     this.source?.disconnect();
     this.stream?.getTracks().forEach((track) => track.stop());
@@ -82,6 +108,8 @@ export class PcmRecorder {
 
 export class PcmPlayer {
   private context: AudioContext | null = null;
+  private analyser: AnalyserNode | null = null;
+  private levelBuffer: Float32Array<ArrayBuffer> | null = null;
   private nextStartTime = 0;
   private activeSources = new Set<AudioBufferSourceNode>();
   private speaking = false;
@@ -109,6 +137,12 @@ export class PcmPlayer {
   private ensureContext(): AudioContext {
     if (!this.context || this.context.state === "closed") {
       this.context = this.createAudioContext();
+      this.analyser = this.context.createAnalyser();
+      this.analyser.fftSize = 256;
+      this.analyser.connect(this.context.destination);
+      this.levelBuffer = new Float32Array(
+        new ArrayBuffer(this.analyser.fftSize * Float32Array.BYTES_PER_ELEMENT)
+      );
       this.nextStartTime = this.context.currentTime;
     }
     if (this.context.state === "suspended") {
@@ -120,6 +154,19 @@ export class PcmPlayer {
   /** Call synchronously inside a user gesture so Safari/iOS allows immediate playback. */
   unlock() {
     this.ensureContext();
+  }
+
+  /** Returns normalized real-time playback amplitude in [0, 1]. */
+  getLevel(): number {
+    if (!this.speaking || !this.analyser || !this.levelBuffer) return 0;
+    this.analyser.getFloatTimeDomainData(this.levelBuffer);
+    let sumSq = 0;
+    for (let i = 0; i < this.levelBuffer.length; i++) {
+      const v = this.levelBuffer[i];
+      sumSq += v * v;
+    }
+    const rms = Math.sqrt(sumSq / this.levelBuffer.length);
+    return Math.min(1, rms * 4.5);
   }
 
   enqueue(base64Pcm: string) {
@@ -139,7 +186,7 @@ export class PcmPlayer {
 
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    source.connect(ctx.destination);
+    source.connect(this.analyser ?? ctx.destination);
 
     const startAt = Math.max(ctx.currentTime + 0.02, this.nextStartTime);
     source.start(startAt);
@@ -171,6 +218,9 @@ export class PcmPlayer {
 
   close() {
     this.interrupt();
+    this.analyser?.disconnect();
+    this.analyser = null;
+    this.levelBuffer = null;
     if (this.context && this.context.state !== "closed") {
       void this.context.close();
     }

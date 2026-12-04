@@ -5,7 +5,6 @@ import { GEMINI_LIVE_MODEL, PITCH_BEATS } from "@/lib/tutor-config";
 import { useLiveTutor } from "@/lib/use-live-tutor";
 import { GenUiCard } from "./GenUiCard";
 import { SawtMascot } from "./SawtMascot";
-import { SessionSummary } from "./SessionSummary";
 
 function formatClock(seconds: number): string {
   const m = Math.floor(seconds / 60)
@@ -25,15 +24,7 @@ export function SpeakTutorApp() {
   return (
     <div className="app-frame">
       <header className="top-bar">
-        <button
-          type="button"
-          className="wordmark"
-          disabled={isSessionActive}
-          onClick={() => {
-            if (!isSessionActive) tutor.resetToIdle();
-          }}
-          aria-label="Speak Tutor home"
-        >
+        <div className="wordmark">
           {!isSessionActive && (
             <span className="wordmark-mascot" aria-hidden="true">
               <span className="wordmark-eye" />
@@ -41,7 +32,7 @@ export function SpeakTutorApp() {
             </span>
           )}
           <span>Speak Tutor</span>
-        </button>
+        </div>
 
         {isSessionActive && (
           <span className="session-clock" aria-label="Session duration">
@@ -51,7 +42,7 @@ export function SpeakTutorApp() {
       </header>
 
       <main className="main-stage">
-        {(tutor.status === "idle" || tutor.status === "error") && (
+        {!isSessionActive && (
           <section className="hero-shell" aria-label="Start a speaking session">
             <div className="hero-copy">
               <h1 className="hero-title">Sound sharper at work.</h1>
@@ -193,14 +184,6 @@ export function SpeakTutorApp() {
               </div>
             </div>
           </section>
-        )}
-
-        {tutor.status === "summary" && (
-          <SessionSummary
-            elapsedSeconds={tutor.elapsedSeconds}
-            cards={tutor.savedCards}
-            onStartNew={tutor.resetToIdle}
-          />
         )}
       </main>
     </div>

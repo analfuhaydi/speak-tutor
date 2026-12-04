@@ -1,9 +1,4 @@
-export type SessionStatus =
-  | "idle"
-  | "connecting"
-  | "live"
-  | "summary"
-  | "error";
+export type SessionStatus = "idle" | "connecting" | "live" | "error";
 
 export interface PhraseCard {
   id: string;

@@ -19,12 +19,10 @@ interface UseLiveTutorResult {
   tutorSpeaking: boolean;
   elapsedSeconds: number;
   activeCard: PhraseCard | null;
-  savedCards: PhraseCard[];
   structureStep: number;
   justMastered: boolean;
   startLiveSession: () => Promise<void>;
   endSession: () => void;
-  resetToIdle: () => void;
   toggleMute: () => void;
 }
 
@@ -32,10 +30,6 @@ const MAX_TURNS_BEFORE_AUTO_CLEAR = 3;
 
 function makeCardId(): string {
   return `phrase_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-}
-
-function normalizePhrase(phrase: string): string {
-  return phrase.trim().toLowerCase();
 }
 
 export function useLiveTutor(): UseLiveTutorResult {
@@ -46,7 +40,6 @@ export function useLiveTutor(): UseLiveTutorResult {
   const [tutorSpeaking, setTutorSpeaking] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [activeCard, setActiveCard] = useState<PhraseCard | null>(null);
-  const [savedCards, setSavedCards] = useState<PhraseCard[]>([]);
   const [structureStep, setStructureStep] = useState(1);
   const [justMastered, setJustMastered] = useState(false);
 
@@ -197,11 +190,6 @@ export function useLiveTutor(): UseLiveTutorResult {
               turnsWithActiveCardRef.current = 0;
               cardShownThisTurnRef.current = true;
               setActiveCard(card);
-              const key = normalizePhrase(phrase);
-              setSavedCards((prev) => [
-                card,
-                ...prev.filter((c) => normalizePhrase(c.phrase) !== key),
-              ]);
             }
 
             return {
@@ -241,7 +229,6 @@ export function useLiveTutor(): UseLiveTutorResult {
     setErrorMessage(null);
     setNeedsApiKey(false);
     clearActiveCard();
-    setSavedCards([]);
     setStructureStep(1);
     setElapsedSeconds(0);
     turnHadAudioRef.current = false;
@@ -312,7 +299,8 @@ export function useLiveTutor(): UseLiveTutorResult {
                 if (attemptId !== attemptIdRef.current) return;
                 cleanupMediaAndSocket();
                 clearActiveCard();
-                setStatus((prev) => (prev === "live" ? "summary" : prev));
+                setStructureStep(1);
+                setStatus((prev) => (prev === "live" ? "idle" : prev));
               },
             },
           });
@@ -394,14 +382,8 @@ export function useLiveTutor(): UseLiveTutorResult {
   const endSession = useCallback(() => {
     cleanupMediaAndSocket();
     clearActiveCard();
-    setStatus("summary");
-  }, [cleanupMediaAndSocket, clearActiveCard]);
-
-  const resetToIdle = useCallback(() => {
-    cleanupMediaAndSocket();
-    setErrorMessage(null);
     setStructureStep(1);
-    clearActiveCard();
+    setErrorMessage(null);
     setStatus("idle");
   }, [cleanupMediaAndSocket, clearActiveCard]);
 
@@ -421,12 +403,10 @@ export function useLiveTutor(): UseLiveTutorResult {
     tutorSpeaking,
     elapsedSeconds,
     activeCard,
-    savedCards,
     structureStep,
     justMastered,
     startLiveSession,
     endSession,
-    resetToIdle,
     toggleMute,
   };
 }

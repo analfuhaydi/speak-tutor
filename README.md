@@ -5,7 +5,6 @@ A voice-first executive communication coach powered by **Gemini 4 Live** (`gemin
 ## Features
 - **Two-phase elevator pitch coaching:** Build your pitch across 3 beats (**Problem**, **Solution**, **Edge & Ask**), then deliver a live 30-second pitch to an investor persona.
 - **Voice-first with focused phrase cards:** Real-time 16 kHz PCM capture and 24 kHz PCM playback with barge-in, plus one focused on-screen phrase upgrade card at a time.
-- **Session recap:** Review and copy every upgraded phrase after your session.
 
 ## Getting Started
 

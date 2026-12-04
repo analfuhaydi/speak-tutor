@@ -62,7 +62,7 @@ export async function POST(request: Request) {
             },
             realtimeInputConfig: {
               automaticActivityDetection: {
-                silenceDurationMs: 800,
+                silenceDurationMs: 1100,
               },
             },
             systemInstruction: {

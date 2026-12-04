@@ -30,6 +30,7 @@ interface UseLiveTutorResult {
   tutorCaption: string;
   activeCard: CoachingCard | null;
   savedCards: CoachingCard[];
+  beatCues: Record<number, string>;
   structureStep: number;
   justMastered: boolean;
   hasTrace: boolean;
@@ -40,6 +41,15 @@ interface UseLiveTutorResult {
   askForStuckHelp: () => void;
   dismissCard: () => void;
   copyTrace: () => Promise<boolean>;
+}
+
+type PendingSilentNudge =
+  | { kind: "card"; cardType: CoachingCard["type"] }
+  | { kind: "clear"; nextStep: number };
+
+interface BeatCueEntry {
+  text: string;
+  full: boolean;
 }
 
 declare global {
@@ -64,6 +74,40 @@ function getCardKey(card: CoachingCard): string {
           ? card.executivePhrase
           : card.word;
   return `${card.type}:${primary.trim().toLowerCase()}`;
+}
+
+function getBeatCueFromCard(card: CoachingCard): BeatCueEntry | null {
+  if (card.type === "phrasing_upgrade") {
+    const text = card.polishedVersion.trim();
+    return text ? { text, full: true } : null;
+  }
+  if (card.type === "executive_rewrite") {
+    const text = card.executivePhrase.trim();
+    return text ? { text, full: true } : null;
+  }
+  if (card.type === "grammar_correction") {
+    const text = card.naturalVersion.trim();
+    if (!text) return null;
+    const isFragment = /^(\.\.\.|…)/.test(text);
+    return { text, full: !isFragment };
+  }
+  return null;
+}
+
+function buildSilentNudgeText(nudge: PendingSilentNudge): string {
+  if (nudge.kind === "card") {
+    if (nudge.cardType === "grammar_correction") {
+      return "Briefly name the exact grammar slip to fix (such as verb agreement, tense, or plural) in one short sentence and invite me to say the corrected line out loud.";
+    }
+    if (nudge.cardType === "pronunciation_tip") {
+      return "Briefly coach the pronunciation or syllable stress in one short sentence and invite me to try saying it out loud.";
+    }
+    return "Briefly note why that phrasing is stronger in one short sentence and invite me to say it out loud.";
+  }
+  if (nudge.nextStep >= 4) {
+    return "Briefly recognize that delivery, announce that all three beats are solid and you'll play the investor now, and invite me to deliver my full 30-second pitch—do not call any more tools.";
+  }
+  return "Briefly acknowledge that delivery and ask your next follow-up question.";
 }
 
 function parseToolCallToCard(
@@ -146,6 +190,7 @@ export function useLiveTutor(): UseLiveTutorResult {
   const [tutorCaption, setTutorCaption] = useState("");
   const [activeCard, setActiveCard] = useState<CoachingCard | null>(null);
   const [savedCards, setSavedCards] = useState<CoachingCard[]>([]);
+  const [beatCues, setBeatCues] = useState<Record<number, string>>({});
   const [structureStep, setStructureStep] = useState(1);
   const [justMastered, setJustMastered] = useState(false);
   const [hasTrace, setHasTrace] = useState(false);
@@ -155,12 +200,14 @@ export function useLiveTutor(): UseLiveTutorResult {
   const playerRef = useRef<PcmPlayer | null>(null);
   const inputBufferRef = useRef("");
   const outputBufferRef = useRef("");
+  const lastUserUtteranceRef = useRef("");
   const masteryTimerRef = useRef<number | null>(null);
   const activeCardRef = useRef<CoachingCard | null>(null);
+  const beatCuesRef = useRef<Record<number, BeatCueEntry>>({});
   const turnsWithActiveCardRef = useRef(0);
   const cardShownThisTurnRef = useRef(false);
   const turnHadAudioRef = useRef(false);
-  const toolOnlyKindRef = useRef<"card" | "clear" | null>(null);
+  const toolOnlyKindRef = useRef<PendingSilentNudge | null>(null);
   const structureStepRef = useRef(1);
   const stepAdvancedThisTurnRef = useRef(false);
 
@@ -286,6 +333,9 @@ export function useLiveTutor(): UseLiveTutorResult {
     (speaker: "user" | "tutor", text: string) => {
       const cleaned = text.trim();
       if (!cleaned) return;
+      if (speaker === "user") {
+        lastUserUtteranceRef.current = cleaned;
+      }
       logEvent(`transcript.${speaker}`, { text: cleaned });
       setTranscript((prev) => [
         ...prev,
@@ -299,6 +349,31 @@ export function useLiveTutor(): UseLiveTutorResult {
     },
     [logEvent]
   );
+
+  const recordBeatCueFromCard = useCallback((step: number, card: CoachingCard) => {
+    if (step < 1 || step > 3) return;
+    const entry = getBeatCueFromCard(card);
+    if (!entry) return;
+    const existing = beatCuesRef.current[step];
+    // Preserve an existing full beat phrase against partial grammar fragments
+    if (existing?.full && !entry.full) return;
+    beatCuesRef.current[step] = entry;
+    setBeatCues((prev) => ({ ...prev, [step]: entry.text }));
+  }, []);
+
+  const advanceStructureStepTo = useCallback((nextStep: number) => {
+    const prevStep = structureStepRef.current;
+    if (nextStep > prevStep && prevStep >= 1 && prevStep <= 3 && !beatCuesRef.current[prevStep]) {
+      const candidate =
+        inputBufferRef.current.trim() || lastUserUtteranceRef.current.trim();
+      if (candidate.split(/\s+/).length >= 4) {
+        beatCuesRef.current[prevStep] = { text: candidate, full: true };
+        setBeatCues((prev) => ({ ...prev, [prevStep]: candidate }));
+      }
+    }
+    structureStepRef.current = nextStep;
+    setStructureStep(nextStep);
+  }, []);
 
   const handleServerMessage = useCallback(
     (message: LiveServerMessage) => {
@@ -444,8 +519,7 @@ export function useLiveTutor(): UseLiveTutorResult {
             }
 
             if (inferredStep > current) {
-              structureStepRef.current = inferredStep;
-              setStructureStep(inferredStep);
+              advanceStructureStepTo(inferredStep);
             }
           }
         }
@@ -467,18 +541,20 @@ export function useLiveTutor(): UseLiveTutorResult {
         }
 
         // Safeguard: if the model called a silent tool and ended its turn without speaking, prompt it to speak
-        const silentToolKind = !turnHadAudioRef.current
+        const pendingNudge = !turnHadAudioRef.current
           ? toolOnlyKindRef.current
           : null;
         toolOnlyKindRef.current = null;
         turnHadAudioRef.current = false;
 
-        if (silentToolKind && sessionRef.current) {
-          logEvent("client.silent_tool_nudge", { kind: silentToolKind });
-          const nudgeText =
-            silentToolKind === "card"
-              ? "Briefly note why that phrasing is stronger in one short sentence and invite me to say it out loud."
-              : "Briefly acknowledge that delivery and ask your next follow-up question.";
+        if (pendingNudge && sessionRef.current) {
+          logEvent("client.silent_tool_nudge", {
+            kind: pendingNudge.kind,
+            ...(pendingNudge.kind === "card"
+              ? { cardType: pendingNudge.cardType }
+              : { nextStep: pendingNudge.nextStep }),
+          });
+          const nudgeText = buildSilentNudgeText(pendingNudge);
           sessionRef.current.sendClientContent({
             turns: [
               {
@@ -511,10 +587,13 @@ export function useLiveTutor(): UseLiveTutorResult {
             const nextStep = Number.isFinite(rawStep)
               ? Math.min(4, Math.max(1, Math.round(rawStep)))
               : 1;
-            if (!toolOnlyKindRef.current) toolOnlyKindRef.current = "clear";
-            structureStepRef.current = nextStep;
+            advanceStructureStepTo(nextStep);
             stepAdvancedThisTurnRef.current = true;
-            setStructureStep(nextStep);
+            if (!toolOnlyKindRef.current) {
+              toolOnlyKindRef.current = { kind: "clear", nextStep };
+            } else if (toolOnlyKindRef.current.kind === "clear") {
+              toolOnlyKindRef.current = { kind: "clear", nextStep };
+            }
             functionResponses.push({
               id: fc.id,
               name: fc.name,
@@ -531,25 +610,26 @@ export function useLiveTutor(): UseLiveTutorResult {
           }
 
           if (fc.name === "clear_coaching_card") {
-            toolOnlyKindRef.current = "clear";
             clearActiveCardState();
             setTutorCaption("");
             const rawNextStep =
               args.nextStep !== undefined ? Number(args.nextStep) : NaN;
             if (Number.isFinite(rawNextStep)) {
               const clamped = Math.min(4, Math.max(1, Math.round(rawNextStep)));
-              structureStepRef.current = clamped;
+              advanceStructureStepTo(clamped);
               stepAdvancedThisTurnRef.current = true;
-              setStructureStep(clamped);
             } else if (
               args.mastered !== false &&
               !stepAdvancedThisTurnRef.current
             ) {
               const autoNext = Math.min(4, structureStepRef.current + 1);
-              structureStepRef.current = autoNext;
+              advanceStructureStepTo(autoNext);
               stepAdvancedThisTurnRef.current = true;
-              setStructureStep(autoNext);
             }
+            toolOnlyKindRef.current = {
+              kind: "clear",
+              nextStep: structureStepRef.current,
+            };
             if (args.mastered !== false) {
               setJustMastered(true);
               if (masteryTimerRef.current) {
@@ -577,11 +657,12 @@ export function useLiveTutor(): UseLiveTutorResult {
 
           const card = parseToolCallToCard(fc.name ?? "", args);
           if (card) {
-            toolOnlyKindRef.current = "card";
+            toolOnlyKindRef.current = { kind: "card", cardType: card.type };
             activeCardRef.current = card;
             turnsWithActiveCardRef.current = 0;
             cardShownThisTurnRef.current = true;
             setActiveCard(card);
+            recordBeatCueFromCard(structureStepRef.current, card);
             const cardKey = getCardKey(card);
             setSavedCards((prev) => [
               card,
@@ -607,7 +688,13 @@ export function useLiveTutor(): UseLiveTutorResult {
         }
       }
     },
-    [clearActiveCardState, flushTranscriptLine, logEvent]
+    [
+      advanceStructureStepTo,
+      clearActiveCardState,
+      flushTranscriptLine,
+      logEvent,
+      recordBeatCueFromCard,
+    ]
   );
 
   const startLiveSession = useCallback(
@@ -618,6 +705,8 @@ export function useLiveTutor(): UseLiveTutorResult {
     setTranscript([]);
     clearActiveCardState();
     setSavedCards([]);
+    beatCuesRef.current = {};
+    setBeatCues({});
     structureStepRef.current = 1;
     stepAdvancedThisTurnRef.current = false;
     setStructureStep(1);
@@ -625,6 +714,7 @@ export function useLiveTutor(): UseLiveTutorResult {
     setElapsedSeconds(0);
     inputBufferRef.current = "";
     outputBufferRef.current = "";
+    lastUserUtteranceRef.current = "";
     turnHadAudioRef.current = false;
     toolOnlyKindRef.current = null;
 
@@ -894,7 +984,11 @@ export function useLiveTutor(): UseLiveTutorResult {
     cleanupMediaAndSocket();
     setErrorMessage(null);
     setTutorCaption("");
+    structureStepRef.current = 1;
     setStructureStep(1);
+    beatCuesRef.current = {};
+    setBeatCues({});
+    lastUserUtteranceRef.current = "";
     clearActiveCardState();
     setStatus("idle");
   }, [cleanupMediaAndSocket, clearActiveCardState]);
@@ -953,6 +1047,7 @@ export function useLiveTutor(): UseLiveTutorResult {
     tutorCaption,
     activeCard,
     savedCards,
+    beatCues,
     structureStep,
     justMastered,
     hasTrace,

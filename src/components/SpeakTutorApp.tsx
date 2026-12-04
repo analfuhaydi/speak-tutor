@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { GEMINI_LIVE_MODEL, PRACTICE_SCENARIOS } from "@/lib/tutor-config";
-import type { CoachingCard, PracticeScenarioId } from "@/lib/types";
+import type { PracticeScenarioId } from "@/lib/types";
 import { useLiveTutor } from "@/lib/use-live-tutor";
 import { GenUiCard } from "./GenUiCard";
 import { SawtMascot } from "./SawtMascot";
@@ -24,13 +24,6 @@ function formatClock(seconds: number): string {
     .padStart(2, "0");
   const s = (seconds % 60).toString().padStart(2, "0");
   return `${m}:${s}`;
-}
-
-function getCardPrimaryPhrase(card: CoachingCard): string {
-  if (card.type === "grammar_correction") return card.naturalVersion;
-  if (card.type === "phrasing_upgrade") return card.polishedVersion;
-  if (card.type === "executive_rewrite") return card.executivePhrase;
-  return card.word;
 }
 
 const MIC_BAR_WEIGHTS = [0.45, 0.85, 1, 0.8, 0.45];
@@ -53,16 +46,19 @@ export function SpeakTutorApp() {
     (s) => s.id === selectedScenario
   );
   const scenarioBeats = activeScenario?.beats ?? [];
-  const cueLines = [...tutor.savedCards]
-    .reverse()
-    .slice(-3)
-    .map(getCardPrimaryPhrase);
+  const cueItems = scenarioBeats
+    .map((label, idx) => ({
+      step: idx + 1,
+      label,
+      line: tutor.beatCues[idx + 1] ?? "",
+    }))
+    .filter((item) => Boolean(item.line));
   const showCueCard =
     isSessionActive &&
     tutor.structureStep >= 4 &&
     !hasCard &&
     !cueDismissed &&
-    cueLines.length > 0;
+    cueItems.length > 0;
   const hasCenterCard = hasCard || showCueCard;
 
   useEffect(() => {
@@ -294,14 +290,10 @@ export function SpeakTutorApp() {
                   </button>
                   <span className="card-eyebrow">Live pitch cues</span>
                   <ol className="cue-list">
-                    {cueLines.map((line, idx) => (
-                      <li key={`${idx}-${line}`} className="cue-item">
-                        {scenarioBeats[idx] && (
-                          <span className="cue-label">
-                            {scenarioBeats[idx]}
-                          </span>
-                        )}
-                        <span className="cue-line">{line}</span>
+                    {cueItems.map((item) => (
+                      <li key={`${item.step}-${item.line}`} className="cue-item">
+                        <span className="cue-label">{item.label}</span>
+                        <span className="cue-line">{item.line}</span>
                       </li>
                     ))}
                   </ol>
